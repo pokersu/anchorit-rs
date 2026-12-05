@@ -7,9 +7,12 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::alignment::{local_global_align, top_k_ungapped_local_align, Alignment};
+use crate::alignment::{
+    encode, local_global_align, local_global_align_unicode, top_k_ungapped_local_align,
+    top_k_ungapped_local_align_unicode, Alignment,
+};
 use crate::model::{Anchor, Span, TextUnit};
-use crate::normalize::{score_matrix_strict, strict, trim};
+use crate::normalize::{score_matrix_strict, strict, trim, ALIGN_ALPHABET_STRICT};
 
 const GAP_OPEN: i32 = -2;
 const GAP_EXTEND: i32 = -2;
@@ -34,7 +37,7 @@ pub struct AlignedSpan {
 #[derive(Clone)]
 struct AnchorFragment {
     unit: TextUnit,
-    normalized: Vec<u8>,
+    normalized: Vec<char>,
 }
 
 impl AnchorFragment {
@@ -58,7 +61,7 @@ impl Hash for AnchorFragment {
 
 #[derive(Clone)]
 struct DocumentFragment {
-    normalized: Vec<u8>,
+    normalized: Vec<char>,
     normalized_to_source: Vec<usize>,
     order_start: i32,
     order_end: i32,
@@ -67,6 +70,36 @@ struct DocumentFragment {
 impl DocumentFragment {
     fn len(&self) -> usize {
         self.normalized.len()
+    }
+}
+
+// Dual-path alignment: ASCII uses the dense byte matrix (1:1 with the original),
+// any non-ASCII sequence switches to Unicode code points with rule scoring.
+fn align_local_global(a: &[char], b: &[char]) -> Alignment {
+    let a_ascii = a.iter().all(|c| c.is_ascii());
+    let b_ascii = b.iter().all(|c| c.is_ascii());
+    if a_ascii && b_ascii {
+        let ea = encode(&a.iter().collect::<String>(), ALIGN_ALPHABET_STRICT);
+        let eb = encode(&b.iter().collect::<String>(), ALIGN_ALPHABET_STRICT);
+        local_global_align(&ea, &eb, score_matrix_strict(), GAP_OPEN, GAP_EXTEND)
+    } else {
+        let ua: Vec<u32> = a.iter().map(|c| *c as u32).collect();
+        let ub: Vec<u32> = b.iter().map(|c| *c as u32).collect();
+        local_global_align_unicode(&ua, &ub, GAP_OPEN, GAP_EXTEND)
+    }
+}
+
+fn align_top_k(a: &[char], b: &[char], k: usize) -> Vec<Alignment> {
+    let a_ascii = a.iter().all(|c| c.is_ascii());
+    let b_ascii = b.iter().all(|c| c.is_ascii());
+    if a_ascii && b_ascii {
+        let ea = encode(&a.iter().collect::<String>(), ALIGN_ALPHABET_STRICT);
+        let eb = encode(&b.iter().collect::<String>(), ALIGN_ALPHABET_STRICT);
+        top_k_ungapped_local_align(&ea, &eb, score_matrix_strict(), k, false, false)
+    } else {
+        let ua: Vec<u32> = a.iter().map(|c| *c as u32).collect();
+        let ub: Vec<u32> = b.iter().map(|c| *c as u32).collect();
+        top_k_ungapped_local_align_unicode(&ua, &ub, k, false, false)
     }
 }
 
@@ -115,7 +148,7 @@ fn make_document_fragment(
         }
     }
     DocumentFragment {
-        normalized: nt.bytes,
+        normalized: nt.chars,
         normalized_to_source: map,
         order_start,
         order_end,
@@ -191,27 +224,14 @@ fn compute_candidate_alignments(
         }
         if with_ungapped {
             for a in &compatible {
-                let alns = top_k_ungapped_local_align(
-                    &frag.normalized,
-                    &a.normalized,
-                    score_matrix_strict(),
-                    2,
-                    false,
-                    false,
-                );
+                let alns = align_top_k(&frag.normalized, &a.normalized, 2);
                 hsps.entry((*a).clone()).or_default().extend(
                     alns.into_iter().map(|aln| Hsp { frag_idx: i, alignment: aln }),
                 );
             }
         } else {
             for a in &compatible {
-                let aln = local_global_align(
-                    &frag.normalized,
-                    &a.normalized,
-                    score_matrix_strict(),
-                    GAP_OPEN,
-                    GAP_EXTEND,
-                );
+                let aln = align_local_global(&frag.normalized, &a.normalized);
                 hsps.entry((*a).clone())
                     .or_default()
                     .push(Hsp { frag_idx: i, alignment: aln });
@@ -327,13 +347,7 @@ fn assign_spans(fragment: &DocumentFragment, candidates: &[AnchorFragment]) -> A
     let mut pairs: Vec<(&AnchorFragment, Alignment)> = filtered
         .iter()
         .map(|c| {
-            let aln = local_global_align(
-                &fragment.normalized,
-                &c.normalized,
-                score_matrix_strict(),
-                GAP_OPEN,
-                GAP_EXTEND,
-            );
+            let aln = align_local_global(&fragment.normalized, &c.normalized);
             (*c, aln)
         })
         .collect();
@@ -462,7 +476,7 @@ fn align_core(
         if !nt.is_empty() {
             anchor_spans.insert(AnchorFragment {
                 unit: u.clone(),
-                normalized: nt.bytes,
+                normalized: nt.chars,
             });
         }
     }
@@ -599,5 +613,12 @@ mod tests {
         let a = anchor("hello world", 0, bbox(1, 1, 2, 2));
         let aln = align_anchors("Hello world", &[a.clone(), a.clone()], 0.5, 0.9);
         assert_eq!(aln.len(), 1);
+    }
+
+    #[test]
+    fn unicode_align_cjk() {
+        let a = anchor("你好世界", 0, bbox(10, 10, 20, 60));
+        let aln = align_anchors("你好世界", &[a.clone()], 0.5, 0.9);
+        assert_eq!(aln.get(&a).map(|s| (s.start, s.end)), Some((0, 12)));
     }
 }

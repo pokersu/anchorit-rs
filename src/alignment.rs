@@ -974,6 +974,333 @@ pub fn top_k_ungapped_local_align_kmer(
     select_top_k(sa, sb, matrix, candidates, k, filter_overlap_a, filter_overlap_b)
 }
 
+// ---------------------------------------------------------------------
+// Unicode generic core (方案 A 规则打分) — for non-ASCII sequences
+// ---------------------------------------------------------------------
+
+#[allow(unused_assignments)]
+fn align_generic<T: Copy + PartialEq>(
+    sa: &[T],
+    sb: &[T],
+    match_score: impl Fn(T, T) -> i32,
+    gap_open: i32,
+    gap_extend: i32,
+    mode: Mode,
+) -> Alignment {
+    assert!(!sa.is_empty() && !sb.is_empty(), "Input sequences cannot be empty.");
+    assert!(gap_open < 0 && gap_extend < 0, "Gap penalties must be negative.");
+    let n = sa.len();
+    let m = sb.len();
+
+    let mut prev = vec![0i32; m];
+    let mut curr = vec![0i32; m];
+    let mut hgap_score = vec![0i32; m];
+    let mut hgap_pos = vec![0i32; m];
+    let mut dir = vec![vec![0i32; m]; n];
+
+    let mut max_score = 0;
+    let mut max_row = 0;
+    let mut max_col = 0;
+
+    let global_b = mode == Mode::Global || mode == Mode::LocalGlobal;
+
+    for row in 0..m {
+        hgap_pos[row] = -1;
+        if global_b {
+            let s = gap_cost(row as i32 + 1, gap_open, gap_extend);
+            prev[row] = s;
+            hgap_score[row] = s + gap_open;
+        } else {
+            prev[row] = 0;
+            hgap_score[row] = gap_open;
+        }
+    }
+
+    let mut vgap_score = 0i32;
+    let mut vgap_pos = 0i32;
+
+    for col in 0..n {
+        vgap_pos = -1;
+        vgap_score = if mode == Mode::Global {
+            gap_cost(col as i32 + 1, gap_open, gap_extend) + gap_open
+        } else {
+            gap_open
+        };
+
+        let mut ms0 = match_score(sa[col], sb[0]);
+        if mode == Mode::Global {
+            ms0 += gap_cost(col as i32, gap_open, gap_extend);
+        }
+        let clip = mode == Mode::Local;
+        let (c0_score, c0_dir) =
+            compute_cell(ms0, 0, col, vgap_score, vgap_pos, &hgap_score, &hgap_pos, clip);
+        curr[0] = c0_score;
+        dir[col][0] = c0_dir;
+        if mode == Mode::Local && curr[0] >= max_score {
+            max_score = curr[0];
+            max_row = 0;
+            max_col = col;
+        }
+        update_gaps(
+            0,
+            col,
+            curr[0],
+            gap_open,
+            gap_extend,
+            &mut vgap_score,
+            &mut vgap_pos,
+            &mut hgap_score,
+            &mut hgap_pos,
+        );
+
+        for row in 1..m {
+            let ms = prev[row - 1] + match_score(sa[col], sb[row]);
+            let (score, d) =
+                compute_cell(ms, row, col, vgap_score, vgap_pos, &hgap_score, &hgap_pos, clip);
+            curr[row] = score;
+            dir[col][row] = d;
+            if mode == Mode::Local && curr[row] >= max_score {
+                max_score = curr[row];
+                max_row = row;
+                max_col = col;
+            }
+            update_gaps(
+                row,
+                col,
+                curr[row],
+                gap_open,
+                gap_extend,
+                &mut vgap_score,
+                &mut vgap_pos,
+                &mut hgap_score,
+                &mut hgap_pos,
+            );
+        }
+
+        if mode == Mode::LocalGlobal || mode == Mode::Overlap {
+            if curr[m - 1] >= max_score {
+                max_score = curr[m - 1];
+                max_row = m - 1;
+                max_col = col;
+            }
+        }
+
+        std::mem::swap(&mut prev, &mut curr);
+    }
+
+    if mode == Mode::Global {
+        max_score = prev[m - 1];
+        max_row = m - 1;
+        max_col = n - 1;
+    }
+
+    if mode == Mode::Overlap {
+        for row in 0..m {
+            if prev[row] >= max_score {
+                max_score = prev[row];
+                max_row = row;
+                max_col = n - 1;
+            }
+        }
+    }
+
+    let fragments = traceback(&dir, max_col, max_row, mode == Mode::Global, global_b);
+    let stats = compute_stats_generic(sa, sb, match_score, &fragments);
+    Alignment {
+        score: max_score,
+        stats,
+        fragments,
+    }
+}
+
+fn compute_stats_generic<T: Copy + PartialEq>(
+    sa: &[T],
+    sb: &[T],
+    match_score: impl Fn(T, T) -> i32,
+    fragments: &[Fragment],
+) -> AlignmentStats {
+    let mut stats = AlignmentStats::default();
+    for f in fragments {
+        match f.fragment_type {
+            FragmentType::Match => {
+                for k in 0..f.len {
+                    let ca = sa[(f.sa_start + k) as usize];
+                    let cb = sb[(f.sb_start + k) as usize];
+                    if ca == cb {
+                        stats.num_exact_matches += 1;
+                    } else if match_score(ca, cb) > 0 {
+                        stats.num_positive_mismatches += 1;
+                    } else {
+                        stats.num_negative_mismatches += 1;
+                    }
+                }
+            }
+            FragmentType::AGap => stats.num_a_gaps += f.len,
+            FragmentType::BGap => stats.num_b_gaps += f.len,
+        }
+    }
+    stats
+}
+
+/// Unicode rule scoring: identical code points score +1, distinct score -1.
+fn unicode_match(a: u32, b: u32) -> i32 {
+    if a == b { 1 } else { -1 }
+}
+
+pub fn local_align_unicode(a: &[u32], b: &[u32], gap_open: i32, gap_extend: i32) -> Alignment {
+    align_generic(a, b, unicode_match, gap_open, gap_extend, Mode::Local)
+}
+
+pub fn global_align_unicode(a: &[u32], b: &[u32], gap_open: i32, gap_extend: i32) -> Alignment {
+    align_generic(a, b, unicode_match, gap_open, gap_extend, Mode::Global)
+}
+
+pub fn local_global_align_unicode(a: &[u32], b: &[u32], gap_open: i32, gap_extend: i32) -> Alignment {
+    align_generic(a, b, unicode_match, gap_open, gap_extend, Mode::LocalGlobal)
+}
+
+/// Mask sentinel for iterated unicode alignment (far above any Unicode code point).
+const MASK_CP: u32 = u32::MAX;
+
+fn masked_match(a: u32, b: u32) -> i32 {
+    if a == MASK_CP || b == MASK_CP {
+        -100
+    } else if a == b {
+        1
+    } else {
+        -1
+    }
+}
+
+pub fn local_align_unicode_masked(a: &[u32], b: &[u32], gap_open: i32, gap_extend: i32) -> Alignment {
+    align_generic(a, b, masked_match, gap_open, gap_extend, Mode::Local)
+}
+
+fn process_diagonal_generic<T: Copy + PartialEq>(
+    sa: &[T],
+    sb: &[T],
+    match_score: &impl Fn(T, T) -> i32,
+    start_row: usize,
+    start_col: usize,
+    max_len: usize,
+    candidates: &mut BinaryHeap<Candidate>,
+) {
+    let mut curr_score = 0;
+    let mut segment_start = 0usize;
+    let mut peak_score = 0;
+    let mut peak_idx = 0usize;
+    for i in 0..max_len {
+        let val = match_score(sa[start_col + i], sb[start_row + i]);
+        if curr_score == 0 && val <= 0 {
+            continue;
+        }
+        if curr_score == 0 {
+            segment_start = i;
+        }
+        curr_score += val;
+        if curr_score <= 0 {
+            push_candidate(
+                candidates,
+                peak_score,
+                (start_col + segment_start) as i32,
+                (start_row + segment_start) as i32,
+                (peak_idx - segment_start + 1) as i32,
+            );
+            curr_score = 0;
+            peak_score = 0;
+        } else if curr_score > peak_score {
+            peak_score = curr_score;
+            peak_idx = i;
+        }
+    }
+    push_candidate(
+        candidates,
+        peak_score,
+        (start_col + segment_start) as i32,
+        (start_row + segment_start) as i32,
+        (peak_idx - segment_start + 1) as i32,
+    );
+}
+
+fn select_top_k_generic<T: Copy + PartialEq>(
+    sa: &[T],
+    sb: &[T],
+    match_score: &impl Fn(T, T) -> i32,
+    mut candidates: BinaryHeap<Candidate>,
+    k: usize,
+    filter_overlap_a: bool,
+    filter_overlap_b: bool,
+) -> Vec<Alignment> {
+    let mut result: Vec<Alignment> = Vec::new();
+    while result.len() < k {
+        let Some(c) = candidates.pop() else { break };
+        let sa_end = c.sa_start + c.len;
+        let sb_end = c.sb_start + c.len;
+        let overlap = result.iter().any(|prev| {
+            let f = &prev.fragments[0];
+            let p_sa_end = f.sa_start + f.len;
+            let p_sb_end = f.sb_start + f.len;
+            let overlaps_a = filter_overlap_a && c.sa_start < p_sa_end && sa_end > f.sa_start;
+            let overlaps_b = filter_overlap_b && c.sb_start < p_sb_end && sb_end > f.sb_start;
+            overlaps_a || overlaps_b
+        });
+        if !overlap {
+            let mut exact = 0;
+            let mut pos = 0;
+            let mut neg = 0;
+            for i in 0..c.len {
+                let col = (c.sa_start + i) as usize;
+                let row = (c.sb_start + i) as usize;
+                if sa[col] == sb[row] {
+                    exact += 1;
+                } else if match_score(sa[col], sb[row]) > 0 {
+                    pos += 1;
+                } else {
+                    neg += 1;
+                }
+            }
+            result.push(Alignment {
+                score: c.score,
+                stats: AlignmentStats {
+                    num_exact_matches: exact,
+                    num_positive_mismatches: pos,
+                    num_negative_mismatches: neg,
+                    ..Default::default()
+                },
+                fragments: vec![Fragment {
+                    fragment_type: FragmentType::Match,
+                    sa_start: c.sa_start,
+                    sb_start: c.sb_start,
+                    len: c.len,
+                }],
+            });
+        }
+    }
+    result
+}
+
+pub fn top_k_ungapped_local_align_unicode(
+    sa: &[u32],
+    sb: &[u32],
+    k: usize,
+    filter_overlap_a: bool,
+    filter_overlap_b: bool,
+) -> Vec<Alignment> {
+    assert!(!sa.is_empty() && !sb.is_empty(), "Input sequences cannot be empty.");
+    let sa_len = sa.len();
+    let sb_len = sb.len();
+    let mut candidates = BinaryHeap::new();
+    for start_col in 0..sa_len {
+        let max_len = std::cmp::min(sa_len - start_col, sb_len);
+        process_diagonal_generic(sa, sb, &unicode_match, 0, start_col, max_len, &mut candidates);
+    }
+    for start_row in 1..sb_len {
+        let max_len = std::cmp::min(sa_len, sb_len - start_row);
+        process_diagonal_generic(sa, sb, &unicode_match, start_row, 0, max_len, &mut candidates);
+    }
+    select_top_k_generic(sa, sb, &unicode_match, candidates, k, filter_overlap_a, filter_overlap_b)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1189,5 +1516,39 @@ mod more_tests {
         assert_eq!(m[2][0], 0);
         assert_eq!(m[0][2], 0);
         assert_eq!(m[0][0], 2);
+    }
+
+    fn cp(s: &str) -> Vec<u32> {
+        s.chars().map(|c| c as u32).collect()
+    }
+
+    #[test]
+    fn unicode_local_align_exact() {
+        let a = cp("你好世界");
+        let b = cp("你好世界");
+        let aln = local_align_unicode(&a, &b, -2, -2);
+        assert_eq!(aln.score, 4);
+        assert_eq!(
+            aln.fragments,
+            vec![Fragment { fragment_type: FragmentType::Match, sa_start: 0, sb_start: 0, len: 4 }]
+        );
+    }
+
+    #[test]
+    fn unicode_local_align_drops_noise() {
+        let a = cp("xx你好世界yy");
+        let b = cp("你好世界");
+        let aln = local_align_unicode(&a, &b, -2, -2);
+        assert_eq!(aln.score, 4);
+        assert_eq!(aln.fragments, vec![Fragment { fragment_type: FragmentType::Match, sa_start: 2, sb_start: 0, len: 4 }]);
+    }
+
+    #[test]
+    fn unicode_local_global_skips_noise() {
+        let a = cp("前言你好世界结语");
+        let b = cp("你好世界");
+        let aln = local_global_align_unicode(&a, &b, -2, -1);
+        assert_eq!(aln.score, 4);
+        assert_eq!(aln.fragments, vec![Fragment { fragment_type: FragmentType::Match, sa_start: 2, sb_start: 0, len: 4 }]);
     }
 }

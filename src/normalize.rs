@@ -9,7 +9,7 @@ use regex::Regex;
 use unicode_categories::UnicodeCategories;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::alignment::{decode, encode, make_score_matrix};
+use crate::alignment::make_score_matrix;
 
 pub const ALIGN_ALPHABET_STRICT: &str = "abcdefghijklmnopqrstuvwxyz0123456789 ";
 pub const ALIGN_ALPHABET_LOOSE: &str = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -38,24 +38,29 @@ fn md_link() -> &'static Regex {
     MD_LINK.get_or_init(|| Regex::new(r"\[([^\]\n]+)\]\(([^)\n]*)\)").unwrap())
 }
 
-/// The normalized byte sequence plus a source-offset map (length bytes+1, sentinel = source byte length).
+/// The normalized character sequence plus a source-offset map (length chars+1, sentinel = source byte length).
 pub struct NormalizedText {
-    pub bytes: Vec<u8>,
+    pub chars: Vec<char>,
     pub source_map: Vec<usize>,
     pub alphabet: &'static str,
 }
 
 impl NormalizedText {
     pub fn len(&self) -> usize {
-        self.bytes.len()
+        self.chars.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.bytes.is_empty()
+        self.chars.is_empty()
+    }
+
+    /// True when every normalized char is ASCII, so the dense-matrix byte path applies.
+    pub fn is_ascii_only(&self) -> bool {
+        self.chars.iter().all(|c| c.is_ascii())
     }
 
     pub fn text(&self) -> String {
-        decode(&self.bytes, self.alphabet)
+        self.chars.iter().collect()
     }
 
     pub fn source_start(&self, i: usize) -> usize {
@@ -67,12 +72,13 @@ impl NormalizedText {
     }
 }
 
-/// NFKD-decompose a char and return the lowercase ASCII-alphanumeric letters.
+/// NFKD-decompose a char and return the lowercase alphanumeric letters (Unicode letters and
+/// digits are preserved; ASCII is lowercased as before).
 pub fn nfkd_alnum(c: char) -> String {
     let mut out = String::new();
     for d in c.nfkd() {
         let lower = d.to_ascii_lowercase();
-        if lower.is_ascii_alphanumeric() {
+        if lower.is_alphanumeric() {
             out.push(lower);
         }
     }
@@ -127,7 +133,7 @@ pub fn strict_html(source: &str, strip_html: bool) -> NormalizedText {
         let c = source[i..].chars().next().unwrap();
         for d in c.nfkd() {
             let lower = d.to_ascii_lowercase();
-            if lower.is_ascii_alphanumeric() {
+            if lower.is_alphanumeric() {
                 out.push(lower);
                 map.push(i);
                 pending_space = false;
@@ -146,7 +152,7 @@ pub fn strict_html(source: &str, strip_html: bool) -> NormalizedText {
     let mut m = map;
     m.push(source.len());
     NormalizedText {
-        bytes: encode(&out, ALIGN_ALPHABET_STRICT),
+        chars: out.chars().collect(),
         source_map: m,
         alphabet: ALIGN_ALPHABET_STRICT,
     }
@@ -172,7 +178,7 @@ pub fn loose_html(source: &str, strip_html: bool) -> NormalizedText {
         let c = source[i..].chars().next().unwrap();
         for d in c.nfkd() {
             let lower = d.to_ascii_lowercase();
-            if lower.is_ascii_alphanumeric() {
+            if lower.is_alphanumeric() {
                 out.push(lower);
                 map.push(i);
             }
@@ -183,7 +189,7 @@ pub fn loose_html(source: &str, strip_html: bool) -> NormalizedText {
     let mut m = map;
     m.push(source.len());
     NormalizedText {
-        bytes: encode(&out, ALIGN_ALPHABET_LOOSE),
+        chars: out.chars().collect(),
         source_map: m,
         alphabet: ALIGN_ALPHABET_LOOSE,
     }
@@ -191,24 +197,23 @@ pub fn loose_html(source: &str, strip_html: bool) -> NormalizedText {
 
 /// Trim leading/trailing spaces (anchorite's `_NormalizedSpan._trim`).
 pub fn trim(nt: &NormalizedText) -> NormalizedText {
-    let space = ALIGN_ALPHABET_STRICT.find(' ').unwrap() as u8;
     let mut left = 0;
-    while left < nt.bytes.len() && nt.bytes[left] == space {
+    while left < nt.chars.len() && nt.chars[left] == ' ' {
         left += 1;
     }
     let mut right = 0;
-    while right < nt.bytes.len() - left && nt.bytes[nt.bytes.len() - 1 - right] == space {
+    while right < nt.chars.len() - left && nt.chars[nt.chars.len() - 1 - right] == ' ' {
         right += 1;
     }
-    let new_len = nt.bytes.len() - left - right;
-    let new_bytes = nt.bytes[left..left + new_len].to_vec();
+    let new_len = nt.chars.len() - left - right;
+    let new_chars = nt.chars[left..left + new_len].to_vec();
     let new_map = if right == 0 {
         nt.source_map[left..].to_vec()
     } else {
         nt.source_map[left..nt.source_map.len() - right].to_vec()
     };
     NormalizedText {
-        bytes: new_bytes,
+        chars: new_chars,
         source_map: new_map,
         alphabet: nt.alphabet,
     }
@@ -238,9 +243,9 @@ mod tests {
     }
 
     #[test]
-    fn cjk_drops() {
-        assert_eq!(strict("你好世界").text(), "");
-        assert_eq!(trim(&strict("你a好b世")).text(), "a b");
+    fn cjk_kept() {
+        assert_eq!(strict("你好世界").text(), "你好世界");
+        assert_eq!(trim(&strict("你a好b世")).text(), "你a好b世");
     }
 
     #[test]

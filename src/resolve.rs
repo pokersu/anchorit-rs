@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::alignment::{local_align, make_score_matrix, Alignment, FragmentType};
+use crate::alignment::{
+    decode, encode, local_align, local_align_unicode_masked, make_score_matrix, Alignment,
+    FragmentType,
+};
 use crate::annotate::strip;
 use crate::model::{Location, Span, SpanAnchor, ValidationSpan};
 use crate::normalize::{strict_html, NormalizedText, ALIGN_ALPHABET_STRICT};
@@ -14,6 +17,9 @@ const GAP_EXTEND: i32 = -2;
 const MIN_SCORE: i32 = 15;
 const WARN_COVERAGE: f64 = 0.5;
 const FAIL_COVERAGE: f64 = 0.3;
+
+/// Mask sentinel for unicode sequences (far above any Unicode code point).
+const MASK_CP: u32 = u32::MAX;
 
 fn mask_byte() -> u8 {
     ALIGN_ALPHABET_STRICT.len() as u8
@@ -33,8 +39,80 @@ fn mask_matrix() -> &'static Vec<Vec<i32>> {
     })
 }
 
-fn all_masked(b: &[u8]) -> bool {
-    b.iter().all(|&x| x == mask_byte())
+/// Dual-path alignment sequence: ASCII uses the dense byte matrix, non-ASCII
+/// uses Unicode code points with rule scoring (masked positions score -100).
+#[derive(Clone)]
+enum RSeq {
+    Ascii(Vec<u8>),
+    Unicode(Vec<u32>),
+}
+
+impl RSeq {
+    fn from_chars(chars: &[char]) -> RSeq {
+        if chars.iter().all(|c| c.is_ascii()) {
+            RSeq::Ascii(encode(&chars.iter().collect::<String>(), ALIGN_ALPHABET_STRICT))
+        } else {
+            RSeq::Unicode(chars.iter().map(|c| *c as u32).collect())
+        }
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            RSeq::Ascii(v) => v.len(),
+            RSeq::Unicode(v) => v.len(),
+        }
+    }
+
+    fn all_masked(&self) -> bool {
+        match self {
+            RSeq::Ascii(v) => v.iter().all(|&x| x == mask_byte()),
+            RSeq::Unicode(v) => v.iter().all(|&x| x == MASK_CP),
+        }
+    }
+
+    fn mask_range(&mut self, start: usize, len: usize) {
+        match self {
+            RSeq::Ascii(v) => {
+                let mb = mask_byte();
+                for i in start..start + len {
+                    v[i] = mb;
+                }
+            }
+            RSeq::Unicode(v) => {
+                for i in start..start + len {
+                    v[i] = MASK_CP;
+                }
+            }
+        }
+    }
+
+    fn as_cp(&self) -> Vec<u32> {
+        match self {
+            RSeq::Ascii(v) => decode(v, ALIGN_ALPHABET_STRICT)
+                .chars()
+                .map(|c| c as u32)
+                .collect(),
+            RSeq::Unicode(v) => v.clone(),
+        }
+    }
+
+    fn is_space(&self, i: usize) -> bool {
+        match self {
+            RSeq::Ascii(v) => v[i] == ALIGN_ALPHABET_STRICT.find(' ').unwrap() as u8,
+            RSeq::Unicode(v) => v[i] == ' ' as u32,
+        }
+    }
+}
+
+fn local_align_rseq(text: &RSeq, query: &RSeq) -> Alignment {
+    match (text, query) {
+        (RSeq::Ascii(t), RSeq::Ascii(q)) => local_align(t, q, mask_matrix(), GAP_OPEN, GAP_EXTEND),
+        _ => {
+            let t = text.as_cp();
+            let q = query.as_cp();
+            local_align_unicode_masked(&t, &q, GAP_OPEN, GAP_EXTEND)
+        }
+    }
 }
 
 fn collect_overlapping(
@@ -57,7 +135,7 @@ fn process_alignment(
     aln: &Alignment,
     norm_text: &NormalizedText,
     validation_map: &[ValidationSpan],
-    current: &mut [u8],
+    current: &mut RSeq,
     found: &mut Vec<Location>,
 ) -> usize {
     let mut matched = 0;
@@ -65,9 +143,7 @@ fn process_alignment(
         if f.fragment_type == FragmentType::BGap {
             continue;
         }
-        for i in f.sb_start..(f.sb_start + f.len) {
-            current[i as usize] = mask_byte();
-        }
+        current.mask_range(f.sb_start as usize, f.len as usize);
         if f.fragment_type == FragmentType::Match {
             collect_overlapping(
                 norm_text.source_start(f.sa_start as usize),
@@ -97,16 +173,18 @@ fn fuzzy_resolve_quote(
         return Vec::new();
     }
 
-    let mut found: Vec<Location> = Vec::new();
-    let mut current = norm_quote.bytes.clone();
-    let mut matched_len = 0usize;
+    let text_seq = RSeq::from_chars(&norm_text.chars);
+    let mut current = RSeq::from_chars(&norm_quote.chars);
     let total_len = current.len();
 
+    let mut found: Vec<Location> = Vec::new();
+    let mut matched_len = 0usize;
+
     for _ in 0..10 {
-        if all_masked(&current) {
+        if current.all_masked() {
             break;
         }
-        let aln = local_align(&norm_text.bytes, &current, mask_matrix(), GAP_OPEN, GAP_EXTEND);
+        let aln = local_align_rseq(&text_seq, &current);
         if aln.score < MIN_SCORE {
             break;
         }
@@ -160,22 +238,22 @@ pub fn is_quote_grounded_with(text: &str, quote: &str, min_score: i32, fail_cove
         return false;
     }
 
-    let mut current = norm_quote.bytes.clone();
-    let mut matched_len = 0usize;
+    let text_seq = RSeq::from_chars(&norm_text.chars);
+    let mut current = RSeq::from_chars(&norm_quote.chars);
     let total_len = current.len();
+    let mut matched_len = 0usize;
+
     for _ in 0..10 {
-        if all_masked(&current) {
+        if current.all_masked() {
             break;
         }
-        let aln = local_align(&norm_text.bytes, &current, mask_matrix(), GAP_OPEN, GAP_EXTEND);
+        let aln = local_align_rseq(&text_seq, &current);
         let q_start = aln.b_start();
         let q_end = aln.b_end();
         if aln.score < min_score || q_start >= q_end {
             break;
         }
-        for j in q_start..q_end {
-            current[j as usize] = mask_byte();
-        }
+        current.mask_range(q_start as usize, (q_end - q_start) as usize);
         matched_len += (q_end - q_start) as usize;
     }
     (matched_len as f64) >= total_len as f64 * fail_coverage
@@ -206,13 +284,9 @@ pub fn locate_quote_span_with(
         return None;
     }
 
-    let aln = local_align(
-        &norm_text.bytes,
-        &norm_quote.bytes,
-        mask_matrix(),
-        GAP_OPEN,
-        GAP_EXTEND,
-    );
+    let text_seq = RSeq::from_chars(&norm_text.chars);
+    let quote_seq = RSeq::from_chars(&norm_quote.chars);
+    let aln = local_align_rseq(&text_seq, &quote_seq);
     let ref_start = aln.a_start();
     let ref_end = aln.a_end();
     if aln.score < min_score || ref_start >= ref_end {
@@ -270,16 +344,18 @@ pub fn resolve_quote_with(
         max_end_prefix.push(running);
     }
 
-    let mut found: Vec<Location> = Vec::new();
-    let mut current = norm_quote.bytes.clone();
-    let mut matched_len = 0usize;
+    let text_seq = RSeq::from_chars(&norm_text.chars);
+    let mut current = RSeq::from_chars(&norm_quote.chars);
     let total_len = current.len();
 
+    let mut found: Vec<Location> = Vec::new();
+    let mut matched_len = 0usize;
+
     for _ in 0..10 {
-        if all_masked(&current) {
+        if current.all_masked() {
             break;
         }
-        let aln = local_align(&norm_text.bytes, &current, mask_matrix(), GAP_OPEN, GAP_EXTEND);
+        let aln = local_align_rseq(&text_seq, &current);
         if aln.score < min_score {
             break;
         }
@@ -288,19 +364,16 @@ pub fn resolve_quote_with(
             if f.fragment_type == FragmentType::BGap {
                 continue;
             }
-            for j in f.sb_start..(f.sb_start + f.len) {
-                current[j as usize] = mask_byte();
-            }
+            current.mask_range(f.sb_start as usize, f.len as usize);
             matched_len += f.len as usize;
             matched_any = true;
             if f.fragment_type == FragmentType::Match {
                 let mut ms = f.sa_start as usize;
                 let mut me = (f.sa_start + f.len) as usize;
-                let space = ALIGN_ALPHABET_STRICT.find(' ').unwrap() as u8;
-                while ms < me && norm_text.bytes[ms] == space {
+                while ms < me && text_seq.is_space(ms) {
                     ms += 1;
                 }
-                while me > ms && norm_text.bytes[me - 1] == space {
+                while me > ms && text_seq.is_space(me - 1) {
                     me -= 1;
                 }
                 if ms >= me {
@@ -373,5 +446,17 @@ mod tests {
         ];
         let locs = resolve_quote("quick brown fox jumps", &spans, "quick brown fox");
         assert_eq!(locs, vec![bbox(10, 10, 20, 20)]);
+    }
+
+    #[test]
+    fn unicode_quote_grounded() {
+        assert!(is_quote_grounded_with("敏捷的棕色狐狸跳过了懒狗", "棕色狐狸跳过", 3, 0.3));
+    }
+
+    #[test]
+    fn unicode_locate_span() {
+        let text = "敏捷的棕色狐狸跳过了懒狗";
+        let span = locate_quote_span_with(text, "棕色狐狸跳过", 3, 0.5, 0.3).unwrap();
+        assert!(span.start < span.end && span.end <= text.len());
     }
 }
