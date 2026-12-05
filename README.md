@@ -17,6 +17,7 @@
 - [八、API 速查表](#八api-速查表)
 - [九、目录结构](#九目录结构)
 - [十、扩展点与扩展性](#十扩展点与扩展性)
+- [十一、三个核心功能的工作机制](#十一三个核心功能的工作机制)
 
 ---
 
@@ -864,6 +865,167 @@ pub mod my_module;
 `anchorit-java` 的 `com.ancorit.ocr.PaddleOcr` 是「上层适配器」的范本：把某个 OCR
 引擎的 JSON 转成通用 units。新增 Azure/Google 适配器，复制它改成对应格式即可，FFI
 层完全不用动——这正是「backend 无关」分层带来的好处。
+
+---
+
+---
+
+## 十一、三个核心功能的工作机制
+
+`annotate`、`locate`、`locate value` 估算 是用户最直接接触的三个功能。下面把每个
+「输入 → 内部步骤 → 输出」讲透。
+
+---
+
+### 11.1 `annotate`：如何把坐标「注入」进文本
+
+**作用**：给一段 markdown 文本，在指定字符区间插入 `<span>` 标签，把坐标信息「缝」
+进文本里。
+
+**输入 / 输出**：
+
+```
+输入：markdown = "Hello world. Goodbye."
+      spans    = [ (0..11, bbox1), (13..20, bbox2) ]
+
+输出："<span data-location="bbox:10,10,20,200">Hello world</span>.
+       <span data-location="bbox:30,10,40,200">Goodbye</span>."
+```
+
+**内部步骤**（`src/annotate.rs` 的 `annotate_core`）：
+
+```
+① 找数学公式块（$...$ / $$...$$）
+   记录它们的位置，避免把 LaTeX 公式从中间拆开
+
+② 对每个 span 生成两个「插入点」：
+   起始位置 → 插入 <span data-location="...">
+   结束位置 → 插入 </span>
+
+③ 若 span 与某个数学块重叠 → 把 span 边界「外扩」到整个数学块
+   （否则会把 $x^2$ 拆成两半）
+
+④ 对全部插入点排序（关键难点，见下）
+
+⑤ 从后往前逐个 insert_str 插入
+```
+
+**④ 排序规则（处理嵌套/重叠的核心）**：
+
+多个 span 可能嵌套（`<span>外<span>内</span>外</span>`）或部分重叠。直接按位置顺序
+插入会插错。规则是：
+
+1. **位置降序**：从文本末尾往开头插。这样先插入的标签不会改变后面标签的位置。
+2. **同一位置，闭合标签靠左**：`</span>` 要插在 `<span>` 的「左边」（即先处理），
+   否则同级嵌套会错位。
+3. **长度规则**：长的 span 在外层、短的在内层（长闭合先、短开启先）。
+4. **索引兜底**：完全相同位置时按原始顺序，先见的是外层。
+
+这些规则让「任意嵌套/重叠的 span」都能正确开闭，不会产生 `<span><span>...</span>`
+没闭合的情况。
+
+**反向操作 `strip`**：把带标签的文本还原，同时产出 `validation_map`——记录每个 span
+在纯文本里的 `(start, end, Location)`。用正则找 `<span>`/`</span>`，维护一个栈：遇
+`<span>` 入栈，遇 `</span>` 出栈并记录区间。`resolve`（引用解析）就靠这个 map 把
+quote 反查回坐标。
+
+**代码位置**：`annotate` 入口约第 203 行、`annotate_core` 排序约第 107 行、`strip`
+约第 222 行。
+
+---
+
+### 11.2 `locate`：如何把 context/value 定位回坐标
+
+**作用**：给定源数据（units，每个含 text + 坐标）+ LLM 提取的 `context`（和可选
+`value`），找出「context 匹配了哪个 unit」，返回它的坐标。
+
+**输入 / 输出**：
+
+```
+输入：units   = [ {text:"张三", bbox1}, {text:"现居地：广州市 电话：…", bbox2}, ... ]
+      context = "现居地：广州市 电话：13800138000"
+      value   = "13800138000"（可选）
+
+输出：[{kind:"bbox", source_index:0, score:22, text:"现居地：广州市 电话：…",
+       top:120, left:52, bottom:165, right:418, value_*:…}]
+```
+
+**内部步骤**（`src/ffi.rs` 的 `locate_one`，约第 270 行）：
+
+```
+① 归一化：context → q，value → v（都是 code point 序列）
+   query = value 非空 ? value : context
+
+② 预归一化 units 一次（prepare_units），所有 query 复用（批量时省时）
+
+③ 对每个 unit，用 local_align 打分：
+   a) 若 value 非空：先 align(unit, context)
+      分数 < context 长度 → 这个 unit 不是 context 所在的块 → 跳过
+      （这就是「消歧」：文档里有 50 个 "USD"，context 帮你锁定是哪个块）
+   b) align(unit, query) → 得到分数 + 匹配区间
+
+④ 分数 > 0 的 unit 进入候选，转成 LocatedUnit（含坐标 + 分数 + 原文）
+
+⑤ 排序（分数降序，同分按 source_index）
+
+⑥ 过滤：保留「完整匹配」（分数 ≥ query 长度）的；若一个都没有，退回取分数最高的那一个
+```
+
+**为什么第 ③ 步要分「context 消歧 + value 定位」两段**：`value` 通常很短（如 "USD"、
+"电话"），在整份文档里会撞上很多次；`context` 是 LLM 引用的一句原文，更长、更独特，
+用它先锁定「哪个块」，再用 `value` 在块内精确定位。两个信息配合，既解决歧义又精确
+到子块。
+
+**代码位置**：`locate_one` 约第 278 行、`prepare_units` 约第 159 行。
+
+---
+
+### 11.3 `locate value` 估算：如何「估算」子框
+
+**背景**：块级 OCR 只给你「整块」的 bbox（比如整行 `现居地：广州市 电话：…` 一个框），
+它不知道「广州市」这三个字在这个框里的精确像素位置。但 UI 高亮往往想只框「广州市」，
+于是用「字符比例」估算它在块内的位置。
+
+**核心公式**（`src/ffi.rs` 的 `estimate_bbox`，约第 252 行）：
+
+```
+value 在块内归一化序列的位置 = [aln.a_start(), aln.a_end())
+块内字符总数                = total
+
+value 起始比例 s = a_start / total
+value 结束比例 e = a_end   / total
+
+value_left  = block.left + s × block.width
+value_right = block.left + e × block.width
+value_top / value_bottom = 直接抄 block 的（假设单行）
+```
+
+**一个具体数字例子**（真实简历里的「广州市」）：
+
+```
+块文本归一化后 63 个字符，广州市 3 个字符位于 [4, 7)
+s = 4/63 = 0.0635，e = 7/63 = 0.1111
+块 bbox：left=52, width=366
+
+value_left  = 52 + 0.0635 × 366 = 76
+value_right = 52 + 0.1111 × 366 = 93   （宽度约 17px）
+```
+
+**核心假设与误差**：
+
+估算只基于一个假设：**字符在块内水平均匀分布**（第 i 个字符位于块的 `i/total` 处）。
+这个假设在以下情况会失真（详见之前「字体」讨论）：
+
+- 中英文数字混排：全角汉字 1em、半角数字约 0.5em，字符序 ≠ 像素序
+- 归一化丢了标点：冒号、`@`、`.` 占真实宽度，却不在归一化序列里
+- 多行块：水平映射完全失效（`value_top/bottom` 直接抄块，不再切行）
+
+**什么时候用它**：当 OCR 只有块级 bbox、又想要「比整块更细」的高亮时，用它做
+**粗定位**（框个大概）。要精确到词级，唯一可靠的是让 OCR 出词级 bbox——那时
+`estimate_bbox` 这步就退役了，改成「value 对齐到哪个词，直接拿词 bbox」。
+
+**代码位置**：`estimate_bbox` 约第 254 行，只在 `value` 非空且 unit 是 `BBox` 类型时
+被 `locate_one` 调用。
 
 ---
 
