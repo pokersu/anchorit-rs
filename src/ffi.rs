@@ -3,7 +3,6 @@
 use std::ffi::{c_char, CStr, CString};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::alignment::local_align_unicode;
 use crate::annotate;
@@ -100,53 +99,92 @@ pub extern "C" fn ancorit_free(s: *mut c_char) {
 }
 
 // ---------------------------------------------------------------------
-// ancorit_locate: given a PaddleOCR JSON (source data) and a context,
-// return the matching block bboxes as a JSON array.
+// ancorit_locate: given generic units (same shape as ancorit_annotate) and
+// a context, return the matching units' locations as a JSON array.
 // ---------------------------------------------------------------------
 
 #[derive(Serialize)]
-struct LocatedBbox {
-    top: i32,
-    left: i32,
-    bottom: i32,
-    right: i32,
-    page: i32,
+struct LocatedUnit {
+    kind: String,
+    source_index: i32,
     score: i32,
     text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    top: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    left: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bottom: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    right: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sheet: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    row: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    col: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_row: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_col: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    selector: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset_start: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset_end: Option<usize>,
 }
 
-/// Parse a PaddleOCR result JSON into BBox TextUnits (pixel coordinates).
-fn parse_paddleocr_units(json: &str) -> Vec<TextUnit> {
-    let v: Value = match serde_json::from_str(json) {
-        Ok(v) => v,
-        Err(_) => return Vec::new(),
+fn to_located(location: &Location, source_index: i32, score: i32, text: &str) -> LocatedUnit {
+    let mut u = LocatedUnit {
+        kind: location.kind().to_string(),
+        source_index,
+        score,
+        text: text.to_string(),
+        start_ms: None,
+        end_ms: None,
+        top: None,
+        left: None,
+        bottom: None,
+        right: None,
+        sheet: None,
+        row: None,
+        col: None,
+        end_row: None,
+        end_col: None,
+        selector: None,
+        offset_start: None,
+        offset_end: None,
     };
-    let mut units = Vec::new();
-    for doc in v["documents"].as_array().into_iter().flatten() {
-        let page = doc["metadata"]["page_number"].as_i64().unwrap_or(1) as i32 - 1;
-        for b in doc["metadata"]["blocks"].as_array().into_iter().flatten() {
-            let text = b["text"].as_str().unwrap_or("").trim().to_string();
-            if text.is_empty() {
-                continue;
-            }
-            let bb = &b["bbox"];
-            let x = bb["x"].as_f64().unwrap_or(0.0);
-            let y = bb["y"].as_f64().unwrap_or(0.0);
-            let w = bb["width"].as_f64().unwrap_or(0.0);
-            let h = bb["height"].as_f64().unwrap_or(0.0);
-            units.push(TextUnit::new(
-                text,
-                Location::BBox {
-                    top: y.round() as i32,
-                    left: x.round() as i32,
-                    bottom: (y + h).round() as i32,
-                    right: (x + w).round() as i32,
-                },
-                page,
-            ));
+    match location {
+        Location::Time { start_ms, end_ms } => {
+            u.start_ms = Some(*start_ms);
+            u.end_ms = Some(*end_ms);
+        }
+        Location::BBox { top, left, bottom, right } => {
+            u.top = Some(*top);
+            u.left = Some(*left);
+            u.bottom = Some(*bottom);
+            u.right = Some(*right);
+        }
+        Location::Cell { sheet, row, col, end_row, end_col } => {
+            u.sheet = Some(sheet.clone());
+            u.row = Some(*row);
+            u.col = Some(*col);
+            u.end_row = Some(*end_row);
+            u.end_col = Some(*end_col);
+        }
+        Location::Selector(s) => u.selector = Some(s.clone()),
+        Location::Offset { start, end } => {
+            u.offset_start = Some(*start);
+            u.offset_end = Some(*end);
         }
     }
-    units
+    u
 }
 
 fn normalize_cps(text: &str) -> Vec<u32> {
@@ -154,27 +192,38 @@ fn normalize_cps(text: &str) -> Vec<u32> {
     trim(&nt).chars.iter().map(|&c| c as u32).collect()
 }
 
-/// Locate `context` against a PaddleOCR JSON and return matching block bboxes.
+/// Locate `context` against generic units and return matching locations.
 ///
-/// `ocr_json` shape: `{"documents":[{"metadata":{"page_number","blocks":[{"text","bbox":{"x","y","width","height"}}]}}]}`.
-/// Returns a JSON array `[{"top","left","bottom","right","page","score","text"}]`
-/// (full matches first, best-first); a null pointer on bad input. Caller frees
-/// with `ancorit_free`.
+/// `units_json` shape (same as `ancorit_annotate`):
+/// `[{"text","kind","source_index", ...kind-specific fields}]`. The OCR/backend
+/// adapter lives in the caller; the FFI layer is backend-agnostic.
+///
+/// Returns a JSON array of matches (full matches first, best-first), each
+/// `{"kind","source_index","score","text", ...kind-specific location fields}`;
+/// a null pointer on bad input. Caller frees with `ancorit_free`.
 #[unsafe(no_mangle)]
-pub extern "C" fn ancorit_locate(ocr_json_ptr: *const c_char, context_ptr: *const c_char) -> *mut c_char {
-    if ocr_json_ptr.is_null() || context_ptr.is_null() {
+pub extern "C" fn ancorit_locate(units_json_ptr: *const c_char, context_ptr: *const c_char) -> *mut c_char {
+    if units_json_ptr.is_null() || context_ptr.is_null() {
         return std::ptr::null_mut();
     }
-    let ocr_json = unsafe { CStr::from_ptr(ocr_json_ptr) }.to_string_lossy().to_string();
+    let units_json = unsafe { CStr::from_ptr(units_json_ptr) }.to_string_lossy().to_string();
     let context = unsafe { CStr::from_ptr(context_ptr) }.to_string_lossy().to_string();
 
-    let units = parse_paddleocr_units(&ocr_json);
+    let ffi_units: Vec<FfiUnit> = match serde_json::from_str(&units_json) {
+        Ok(u) => u,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let units: Vec<TextUnit> = ffi_units
+        .iter()
+        .map(|u| TextUnit::new(u.text.clone(), to_location(u), u.source_index))
+        .collect();
+
     let q = normalize_cps(&context);
     if units.is_empty() || q.is_empty() {
         return std::ptr::null_mut();
     }
 
-    let mut matches: Vec<LocatedBbox> = Vec::new();
+    let mut matches: Vec<LocatedUnit> = Vec::new();
     for unit in &units {
         let t = normalize_cps(&unit.text);
         if t.is_empty() {
@@ -184,23 +233,13 @@ pub extern "C" fn ancorit_locate(ocr_json_ptr: *const c_char, context_ptr: *cons
         if score <= 0 {
             continue;
         }
-        if let Location::BBox { top, left, bottom, right } = unit.location {
-            matches.push(LocatedBbox {
-                top,
-                left,
-                bottom,
-                right,
-                page: unit.source_index,
-                score,
-                text: unit.text.clone(),
-            });
-        }
+        matches.push(to_located(&unit.location, unit.source_index, score, &unit.text));
     }
-    matches.sort_by(|a, b| b.score.cmp(&a.score).then(a.page.cmp(&b.page)));
+    matches.sort_by(|a, b| b.score.cmp(&a.score).then(a.source_index.cmp(&b.source_index)));
 
     // Full matches (score >= context length) first; otherwise the single best.
-    let full: Vec<&LocatedBbox> = matches.iter().filter(|m| m.score as usize >= q.len()).collect();
-    let result: Vec<&LocatedBbox> = if full.is_empty() {
+    let full: Vec<&LocatedUnit> = matches.iter().filter(|m| m.score as usize >= q.len()).collect();
+    let result: Vec<&LocatedUnit> = if full.is_empty() {
         matches.iter().take(1).collect()
     } else {
         full
