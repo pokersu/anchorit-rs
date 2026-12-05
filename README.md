@@ -18,6 +18,7 @@
 - [九、目录结构](#九目录结构)
 - [十、扩展点与扩展性](#十扩展点与扩展性)
 - [十一、三个核心功能的工作机制](#十一三个核心功能的工作机制)
+- [十二、完整调用链（从入口到底层）](#十二完整调用链从入口到底层)
 
 ---
 
@@ -1026,6 +1027,134 @@ value_right = 52 + 0.1111 × 366 = 93   （宽度约 17px）
 
 **代码位置**：`estimate_bbox` 约第 254 行，只在 `value` 非空且 unit 是 `BBox` 类型时
 被 `locate_one` 调用。
+
+---
+
+---
+
+## 十二、三个核心功能的完整调用链（从入口到底层算法）
+
+这一章把三个功能「从最外层入口 → 中间层 → 最底层对齐算法」的**每一跳**串起来，
+标出每层干了什么、传了什么、返回什么。行号是「约数」，以函数名为准。
+
+---
+
+### 12.1 `annotate` 的完整调用链
+
+```
+ancorit_annotate(markdown, units_json)                    [ffi.rs:125，FFI 入口]
+│
+├─ cstr_to_string()           读取两个 C 字符串参数
+├─ parse_units(units_json)    JSON 数组 → Vec<TextUnit>    [ffi.rs:88]
+│
+├─ engine::align(markdown, units, 0.5, 0.9)  ★ 关键：先做全文对齐  [engine.rs:559]
+│    │
+│    └─ align_core(...)        迭代对齐引擎                  [engine.rs:467]
+│         ├─ make_document_fragments  按 <!--page--> 切分文档 [engine.rs:158]
+│         ├─ process_iteration        多轮循环                [engine.rs:411]
+│         │    ├─ compute_candidate_alignments  算候选        [engine.rs:208]
+│         │    │    ├─ top_k_ungapped_local_align（第 1 轮无 gap）
+│         │    │    └─ local_global_align（后续轮允许 gap）
+│         │    └─ assign_spans          分配 + 五道闸门过滤   [engine.rs:338]
+│         └─ 返回 Vec<AlignedSpan>（每个 unit → markdown 字符区间）
+│
+├─ annotate::annotate(markdown, spans)   ★ 再注入标签      [annotate.rs:203]
+│    │
+│    └─ annotate_core(...)               [annotate.rs:107]
+│         ├─ 找数学公式块
+│         ├─ encode_location(Location) → "bbox:…"/"time:…"  [annotate.rs:31]
+│         ├─ 每个 span 生成 <span> 和 </span> 两个插入点
+│         ├─ 排序（嵌套/重叠规则）
+│         └─ 从后往前插入
+│
+└─ json_to_c_string()          序列化成 C 字符串返回给调用方
+```
+
+**关键洞察**：`annotate` 内部是**两步**——先 `engine::align` 把每个 unit 对齐到
+markdown 的字符区间（这是「对齐」），再 `annotate::annotate` 把坐标标签插进这些区间
+（这是「注入」）。所以 annotate 的底层算法**走的是 engine 的迭代对齐**，不是单次
+local_align。
+
+**它触达的最底层**：`align_generic`（Gotoh 递推，`alignment.rs:982`）+
+`normalize::strict`（`normalize.rs:115`）。
+
+---
+
+### 12.2 `locate` 的完整调用链
+
+```
+ancorit_locate(units_json, context, value)                [ffi.rs:326，FFI 入口]
+│
+├─ cstr_to_string() × 3       读取三个 C 字符串参数
+├─ parse_units(units_json)    JSON → Vec<TextUnit>
+│
+├─ prepare_units(units)       ★ 预归一化：TextUnit → NormUnit  [ffi.rs:159]
+│    └─ 对每个 unit：normalize_cps(text) → Vec<u32>（缓存，批量复用）
+│         └─ strict(text) + trim(...)                       [normalize.rs]
+│
+├─ locate_one(norm, context, value)   ★ 核心定位             [ffi.rs:270]
+│    │
+│    ├─ normalize_cps(context) → q、normalize_cps(value) → v
+│    │
+│    ├─ 对每个 NormUnit：
+│    │    ├─ （value 非空时）local_align_unicode(unit.cps, q)  ← context 消歧
+│    │    │    └─ 分数 < q.len() → 跳过（不是这个块）
+│    │    ├─ local_align_unicode(unit.cps, query)  ★ 底层对齐 [alignment.rs:1150]
+│    │    │    └─ align_generic(...)  → Gotoh 递推            [alignment.rs:982]
+│    │    │         └─ compute_cell / update_gaps / traceback
+│    │    └─ 分数 > 0 → to_located(Location) → LocatedUnit
+│    │
+│    ├─ 排序（分数降序）
+│    └─ 过滤：完整匹配（score ≥ query 长度）或取最高分
+│
+└─ json_to_c_string()          返回 JSON 数组
+```
+
+**关键洞察**：`locate` 是**轻量路径**——它**不经过 engine**，直接调底层的
+`local_align_unicode`（单次 Smith-Waterman）。这也是为什么它被拆成独立的 `ffi`
+feature、不依赖 `annotate`：它只碰 `alignment + normalize + model` 三个核心模块。
+
+---
+
+### 12.3 `locate value` 估算的完整调用链
+
+`estimate_bbox` 不是独立入口，它是 `locate_one` 的**最后一步**，复用前面已经算好的
+对齐结果（不重复对齐）：
+
+```
+locate_one 内部（value 非空且 unit 是 BBox 时）：
+│
+├─ local_align_unicode(unit.cps, value) → aln        ← 前面已算好（对齐结果）
+│
+└─ estimate_bbox(unit.location, total, &aln)         [ffi.rs:252]
+     │
+     ├─ 从 unit.location 取出 BBox{top,left,bottom,right}
+     ├─ total = unit.cps.len()（归一化后字符总数）
+     ├─ s = aln.a_start() / total   ← value 起始字符比例
+     ├─ e = aln.a_end()   / total   ← value 结束字符比例
+     ├─ value_left  = left + s × (right - left)
+     ├─ value_right = left + e × (right - left)
+     └─ 返回 (top, value_left, bottom, value_right)
+```
+
+**关键洞察**：估算**没有触发新的对齐**——`aln` 是 `locate_one` 里 `local_align_unicode`
+算出来的，`estimate_bbox` 只是拿 `aln.a_start()/a_end()`（value 在块内归一化序列里的
+字符区间）做一次**线性比例映射**。整个「估算」就是两行乘除法，代价可忽略。
+
+---
+
+### 12.4 三者对比：谁走「重路径」，谁走「轻路径」
+
+| | annotate | locate | locate value 估算 |
+|---|---|---|---|
+| 是否经过 engine | ✅ 是（迭代对齐） | ❌ 否 | ❌ 否（复用 locate 的结果） |
+| 底层对齐次数 | 多轮（每轮多次 local_align） | 每 unit 至多 2 次 | 0 次（复用） |
+| 依赖模块 | alignment+normalize+engine+annotate | alignment+normalize+model | 无额外依赖 |
+| feature | 需 `annotate` | 只需 `ffi` | 随 locate 一起 |
+| 适用场景 | 整篇文档对齐+注释 | 字段/片段定位 | 块内子框粗定位 |
+
+一句话：**annotate 走「对齐整篇 → 注入标签」的重流程；locate 走「直接单次对齐」
+的轻流程；value 估算只是 locate 结果上的一次廉价乘除。**
 
 ---
 
