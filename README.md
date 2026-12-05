@@ -12,10 +12,11 @@
 - [三、核心名词表（不懂的词先查这里）](#三核心名词表不懂的词先查这里)
 - [四、代码地图（想找某段逻辑去哪看）](#四代码地图想找某段逻辑去哪看)
 - [五、数据是怎么流动的](#五数据是怎么流动的)
-- [六、算法原理（从直觉到细节）](#六算法原理从直觉到细节)
+- [六、算法原理（深入版）](#六算法原理深入版)
 - [七、从零开始跑起来](#七从零开始跑起来)
 - [八、API 速查表](#八api-速查表)
 - [九、目录结构](#九目录结构)
+- [十、扩展点与扩展性](#十扩展点与扩展性)
 
 ---
 
@@ -608,6 +609,266 @@ anchorit-rs/
 
 ---
 
+## 十、扩展点与扩展性
+
+这个库被设计成「内核稳定、外围可插拔」。下面是所有可扩展的点和具体改法。
+
+### 10.1 扩展点总览
+
+| 扩展点 | 想做什么 | 改哪里 | 难度 |
+|---|---|---|---|
+| 新增 Location 类型 | 支持新的「位置」概念（页码/地图坐标/…） | `model.rs` + `ffi.rs` + `annotate.rs` | 中 |
+| 新增 backend 解析器 | 支持新的源数据格式 | `backend/` 新增一个模块 | 低 |
+| 自定义打分规则 | 形近字/同义词「软匹配」 | `alignment.rs` 的 `make_score_matrix_with_ambiguous` | 低 |
+| 自定义归一化 | 繁简转换、术语折叠 | `normalize.rs` 的 `nfkd_alnum` | 低 |
+| 调整对齐/过滤参数 | 提高召回率、收紧精度 | `engine.rs`/`resolve.rs` 顶部常量 | 极低 |
+| 新增 FFI 函数 | 给 Java 加新接口 | `ffi.rs` | 低 |
+| 新增 feature | 门控一组新能力 | `Cargo.toml` + `lib.rs` | 低 |
+| Java 侧 OCR 适配器 | 支持 Azure/Google OCR | `anchorit-java` 的 `com.ancorit.ocr` | 低 |
+
+---
+
+### 10.2 新增一种 Location 类型（最完整的扩展示例）
+
+假设要支持「地图坐标」这种新位置。需要改 **3 个文件、7 处**。以
+`Location::GeoPoint { lat: f64, lng: f64 }` 为例，逐步演示。
+
+**第 1 步：定义变体** —— `src/model.rs` 的 `Location` 枚举（约第 26 行）：
+
+```rust
+pub enum Location {
+    Time { start_ms: i64, end_ms: i64 },
+    BBox { top: i32, left: i32, bottom: i32, right: i32 },
+    Cell { sheet: String, row: i32, col: i32, end_row: i32, end_col: i32 },
+    Selector(String),
+    Offset { start: usize, end: usize },
+    GeoPoint { lat: f64, lng: f64 },   // ← 新增
+}
+
+impl Location {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            // ...
+            Location::GeoPoint { .. } => "geo",   // ← 新增 kind 名
+        }
+    }
+}
+```
+
+**第 2 步：FFI 出入参** —— `src/ffi.rs`（4 处）：
+
+```rust
+// ① FfiUnit 输入结构加字段
+struct FfiUnit {
+    // ... 现有字段
+    #[serde(default)] lat: f64,
+    #[serde(default)] lng: f64,
+}
+
+// ② to_location 解析（约第 60 行）
+fn to_location(u: &FfiUnit) -> Location {
+    match u.kind.as_str() {
+        // ...
+        "geo" => Location::GeoPoint { lat: u.lat, lng: u.lng },   // ← 新增
+        other => panic!("unknown location kind: {other}"),
+    }
+}
+
+// ③ LocatedUnit 输出结构加字段
+struct LocatedUnit {
+    // ...
+    #[serde(skip_serializing_if = "Option::is_none")] lat: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")] lng: Option<f64>,
+}
+
+// ④ to_located 序列化（约第 220 行）
+fn to_located(location: &Location, ...) -> LocatedUnit {
+    // ... match location 里加
+    Location::GeoPoint { lat, lng } => { u.lat = Some(*lat); u.lng = Some(*lng); }
+}
+```
+
+**第 3 步：annotate 的序列化** —— `src/annotate.rs`（2 处）：
+
+```rust
+// encode_location（约第 31 行）
+match loc {
+    // ...
+    Location::GeoPoint { lat, lng } => format!("geo:{lat},{lng}"),   // ← 新增
+}
+
+// parse_location（约第 45 行）
+match kind {
+    // ...
+    "geo" => Location::GeoPoint {   // ← 新增
+        lat: parts[0].parse().unwrap(),
+        lng: parts[1].parse().unwrap(),
+    },
+}
+```
+
+**改完验证**：`cargo test`——编译器会报「match 未穷尽」的错误，帮你找出所有漏改的
+match 分支。这是 Rust 枚举的一个好处：新增变体后，所有 `match Location` 的地方都会
+编译报错，一个都不会漏。
+
+> 提示：`engine.rs` 和 `resolve.rs` 里有几处 `Location::BBox` 是「值级 bbox 估算」
+> 专用（如 `estimate_bbox`），新增非 bbox 类型时它们用 `else`/`_` 分支自动跳过，不用改。
+
+---
+
+### 10.3 新增一种 backend 解析器
+
+backend 只做一件事：把某种源数据格式解析成 `Vec<TextUnit>`。新增一个格式只需：
+
+**第 1 步**：在 `src/backend/` 新建文件，比如 `src/backend/geo.rs`：
+
+```rust
+//! Geo backend: 地图 POI 数据 → TextUnit(GeoPoint)。
+use crate::model::{Location, TextUnit};
+
+/// 输入 [{ "text": "...", "lat": 23.1, "lng": 113.3 }, ...]
+pub fn from_pois(json: &str) -> Result<Vec<TextUnit>, serde_json::Error> {
+    let v: serde_json::Value = serde_json::from_str(json)?;
+    let mut units = Vec::new();
+    for (i, item) in v.as_array().unwrap_or(&vec![]).iter().enumerate() {
+        let text = item["text"].as_str().unwrap_or("");
+        if text.is_empty() { continue; }
+        units.push(TextUnit::new(
+            text,
+            Location::GeoPoint {
+                lat: item["lat"].as_f64().unwrap_or(0.0),
+                lng: item["lng"].as_f64().unwrap_or(0.0),
+            },
+            i as i32,
+        ));
+    }
+    Ok(units)
+}
+```
+
+**第 2 步**：在 `src/backend/mod.rs` 注册一行：
+
+```rust
+pub mod geo;   // ← 新增
+```
+
+**第 3 步**：确认 `Cargo.toml` 的 `backend` feature 已含 `dep:serde_json`（已含），
+完事。其余对齐、定位、注释逻辑全部自动复用，不用改。
+
+---
+
+### 10.4 自定义打分规则（软匹配 / 形近字 / 同义词）
+
+默认是「相同 +1、不同 -1」的硬打分。若想让「形近字」「全角/半角」「同义词」之间也
+有部分分（软匹配），用现成的 `make_score_matrix_with_ambiguous`
+（`src/alignment.rs`，约第 133 行）：
+
+```rust
+// 让字母表里的 'n' 与任意字符「软匹配」得 0 分（而不是 -1）
+let matrix = make_score_matrix_with_ambiguous("abn", 2, -1, "n", Some(0));
+// matrix[2][0] == 0，matrix[0][2] == 0，matrix[0][0] == 2
+```
+
+`ambiguous` 参数指定「模糊字符集」，`ambiguous_match_score` 是它与任何字符匹配时的
+分数。适合「OCR 常把 0/O、1/l 认混」这类场景。要更深的自定义（任意字符对任意分数），
+直接改 `make_score_matrix` 或绕过矩阵用 `*_unicode` 的规则打分函数。
+
+---
+
+### 10.5 自定义归一化
+
+想加「繁简转换」「专业术语折叠」等，改 `src/normalize.rs` 的 `nfkd_alnum`（约第 77
+行）。它是对**单个字符**的处理，返回该字符贡献的归一化结果：
+
+```rust
+pub fn nfkd_alnum(c: char) -> String {
+    // 示例：把繁体「陳」归一化成简体「陈」，让繁简能对齐
+    // （在 NFKD 分解后、字母数字过滤前加一步映射即可）
+}
+```
+
+`strict`/`loose` 都会调用它，改一处全局生效。
+
+---
+
+### 10.6 调整对齐/过滤参数
+
+不需要写代码，改常量即可。所有「魔法数字」集中在两个文件顶部：
+
+**`src/engine.rs`（全文对齐）**：
+
+```rust
+const GAP_OPEN: i32 = -2;              // gap 开启惩罚
+const GAP_EXTEND: i32 = -2;            // gap 延伸惩罚
+const MATCH_FRACTION: f64 = 0.9;       // 精确匹配字符占比下限
+const NEW_COVERAGE_FRACTION: f64 = 0.9; // 新覆盖占比下限
+```
+
+`align`/`align_anchors` 的 `uniqueness_threshold`、`min_overlap` 是**函数参数**，调用
+方直接传，不用改常量。
+
+**`src/resolve.rs`（引用解析）**：
+
+```rust
+const MIN_SCORE: i32 = 15;       // 低于此分的引用判定「未命中」
+const WARN_COVERAGE: f64 = 0.5;  // 覆盖低于此值警告
+const FAIL_COVERAGE: f64 = 0.3;  // 覆盖低于此值判「幻觉」
+```
+
+> 调参方向：想「宁可多标」→ 放宽（`uniqueness_threshold` 调大、`MATCH_FRACTION` 调
+> 小）；想「宁可漏标」→ 收紧。之前讨论过的 `uniqueness=0.5` 就是「保守」的体现。
+
+---
+
+### 10.7 新增 FFI 导出函数
+
+给 Java 加一个新接口，在 `src/ffi.rs` 照葫芦画瓢加一个 `pub extern "C" fn`，复用
+`cstr_to_string` / `parse_units` / `json_to_c_string` 三个 helper：
+
+```rust
+#[unsafe(no_mangle)]
+pub extern "C" fn ancorit_my_new_api(ptr: *const c_char) -> *mut c_char {
+    let Some(input) = (unsafe { cstr_to_string(ptr) }) else {
+        return std::ptr::null_mut();
+    };
+    // ... 处理 ...
+    json_to_c_string(&result)
+}
+```
+
+Java 侧在 `NativeAncorit` 加对应的 `downcallHandle` + 包装方法。
+
+---
+
+### 10.8 新增 feature
+
+在 `Cargo.toml` 加一行 feature，在 `lib.rs` 用 `#[cfg(feature = "...")]` 门控模块：
+
+```toml
+[features]
+my_feature = ["dep:some_optional_dep"]
+```
+
+```rust
+// lib.rs
+#[cfg(feature = "my_feature")]
+pub mod my_module;
+```
+
+参考现有 `annotate`/`ffi`/`backend` 的组织方式。
+
+---
+
+### 10.9 Java 侧新增 OCR 适配器
+
+`anchorit-java` 的 `com.ancorit.ocr.PaddleOcr` 是「上层适配器」的范本：把某个 OCR
+引擎的 JSON 转成通用 units。新增 Azure/Google 适配器，复制它改成对应格式即可，FFI
+层完全不用动——这正是「backend 无关」分层带来的好处。
+
+---
+
+---
+
 ## 附：feature 一览（控制编译哪些部分）
 
 | feature | 编译什么 | 适用场景 |
@@ -621,3 +882,5 @@ anchorit-rs/
 cargo build --no-default-features --features ffi      # 只 locate
 cargo build --no-default-features --features backend  # 只算法 + 后端
 ```
+
+---
