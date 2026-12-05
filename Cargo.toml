@@ -4,10 +4,18 @@ version = "0.1.0"
 edition = "2024"
 description = "Method-level Rust port of anchorite's OCR-to-Markdown anchoring (1:1 with anchorit-java)"
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 unicode-normalization = "0.1"
 unicode_categories = "0.1"
 regex = "1"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-scraper = "0.20"
-ego-tree = "0.6"
+scraper = { version = "0.20", optional = true }
+ego-tree = { version = "0.6", optional = true }
+
+[features]
+default = []
+backend = ["dep:scraper", "dep:ego-tree"]
