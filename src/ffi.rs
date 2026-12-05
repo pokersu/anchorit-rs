@@ -99,11 +99,11 @@ pub extern "C" fn ancorit_free(s: *mut c_char) {
 }
 
 // ---------------------------------------------------------------------
-// ancorit_locate: given generic units (same shape as ancorit_annotate) and
-// a context, return the matching units' locations as a JSON array.
+// ancorit_locate: given generic units (same shape as ancorit_annotate) and a
+// context (+ optional value), return the matching units' locations as JSON.
 // ---------------------------------------------------------------------
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct LocatedUnit {
     kind: String,
     source_index: i32,
@@ -137,6 +137,15 @@ struct LocatedUnit {
     offset_start: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     offset_end: Option<usize>,
+    // value-level bbox estimate (character-proportional; bbox backend only)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value_top: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value_left: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value_bottom: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value_right: Option<i32>,
 }
 
 fn to_located(location: &Location, source_index: i32, score: i32, text: &str) -> LocatedUnit {
@@ -159,6 +168,10 @@ fn to_located(location: &Location, source_index: i32, score: i32, text: &str) ->
         selector: None,
         offset_start: None,
         offset_end: None,
+        value_top: None,
+        value_left: None,
+        value_bottom: None,
+        value_right: None,
     };
     match location {
         Location::Time { start_ms, end_ms } => {
@@ -192,22 +205,97 @@ fn normalize_cps(text: &str) -> Vec<u32> {
     trim(&nt).chars.iter().map(|&c| c as u32).collect()
 }
 
-/// Locate `context` against generic units and return matching locations.
+/// Estimate a value's sub-block bbox by character proportion (bbox backend only).
+fn estimate_value_bbox(unit: &TextUnit, t: &[u32], v: &[u32]) -> Option<(i32, i32, i32, i32)> {
+    let Location::BBox { top, left, bottom, right } = unit.location else {
+        return None;
+    };
+    let aln = local_align_unicode(t, v, -2, -2);
+    let total = t.len().max(1) as f64;
+    let s = aln.a_start() as f64 / total;
+    let e = aln.a_end() as f64 / total;
+    let width = (right - left) as f64;
+    let vl = left as f64 + s * width;
+    let vr = left as f64 + e * width;
+    Some((top, vl.round() as i32, bottom, vr.round() as i32))
+}
+
+/// Locate one {context, value} against the units, returning matches (best first).
+fn locate_one(units: &[TextUnit], context: &str, value: &str) -> Vec<LocatedUnit> {
+    let q = normalize_cps(context);
+    let v = normalize_cps(value);
+
+    let mut matches: Vec<LocatedUnit> = Vec::new();
+    for unit in units {
+        let t = normalize_cps(&unit.text);
+        if t.is_empty() {
+            continue;
+        }
+
+        // The context must fully match this unit (disambiguation for repeats).
+        let ctx_ok = q.is_empty() || local_align_unicode(&t, &q, -2, -2).score as usize >= q.len();
+        if !ctx_ok {
+            continue;
+        }
+
+        let (score, value_bbox) = if v.is_empty() {
+            (local_align_unicode(&t, &q, -2, -2).score, None)
+        } else {
+            let aln = local_align_unicode(&t, &v, -2, -2);
+            (aln.score, estimate_value_bbox(unit, &t, &v))
+        };
+        if score <= 0 {
+            continue;
+        }
+
+        let mut lu = to_located(&unit.location, unit.source_index, score, &unit.text);
+        if let Some((vt, vl, vb, vr)) = value_bbox {
+            lu.value_top = Some(vt);
+            lu.value_left = Some(vl);
+            lu.value_bottom = Some(vb);
+            lu.value_right = Some(vr);
+        }
+        matches.push(lu);
+    }
+
+    matches.sort_by(|a, b| b.score.cmp(&a.score).then(a.source_index.cmp(&b.source_index)));
+
+    // Full matches (score >= query length) first; otherwise the single best.
+    let query_len = if v.is_empty() { q.len() } else { v.len() };
+    let full: Vec<LocatedUnit> = matches
+        .iter()
+        .filter(|m| m.score as usize >= query_len)
+        .cloned()
+        .collect();
+    if full.is_empty() {
+        matches.into_iter().take(1).collect()
+    } else {
+        full
+    }
+}
+
+/// Locate `context` (optionally with a `value` for sub-block precision) against
+/// generic units and return matching locations.
 ///
 /// `units_json` shape (same as `ancorit_annotate`):
-/// `[{"text","kind","source_index", ...kind-specific fields}]`. The OCR/backend
-/// adapter lives in the caller; the FFI layer is backend-agnostic.
+/// `[{"text","kind","source_index", ...kind-specific fields}]`.
+/// `value` may be empty; when non-empty, bbox results additionally carry
+/// `value_top/value_left/value_bottom/value_right` (character-proportional estimate).
 ///
-/// Returns a JSON array of matches (full matches first, best-first), each
-/// `{"kind","source_index","score","text", ...kind-specific location fields}`;
-/// a null pointer on bad input. Caller frees with `ancorit_free`.
+/// Returns a JSON array of matches, or a null pointer on bad input.
+/// Caller frees with `ancorit_free`.
 #[unsafe(no_mangle)]
-pub extern "C" fn ancorit_locate(units_json_ptr: *const c_char, context_ptr: *const c_char) -> *mut c_char {
-    if units_json_ptr.is_null() || context_ptr.is_null() {
+pub extern "C" fn ancorit_locate(
+    units_json_ptr: *const c_char,
+    context_ptr: *const c_char,
+    value_ptr: *const c_char,
+) -> *mut c_char {
+    if units_json_ptr.is_null() || context_ptr.is_null() || value_ptr.is_null() {
         return std::ptr::null_mut();
     }
     let units_json = unsafe { CStr::from_ptr(units_json_ptr) }.to_string_lossy().to_string();
     let context = unsafe { CStr::from_ptr(context_ptr) }.to_string_lossy().to_string();
+    let value = unsafe { CStr::from_ptr(value_ptr) }.to_string_lossy().to_string();
 
     let ffi_units: Vec<FfiUnit> = match serde_json::from_str(&units_json) {
         Ok(u) => u,
@@ -217,36 +305,72 @@ pub extern "C" fn ancorit_locate(units_json_ptr: *const c_char, context_ptr: *co
         .iter()
         .map(|u| TextUnit::new(u.text.clone(), to_location(u), u.source_index))
         .collect();
-
-    let q = normalize_cps(&context);
-    if units.is_empty() || q.is_empty() {
+    if units.is_empty() {
         return std::ptr::null_mut();
     }
 
-    let mut matches: Vec<LocatedUnit> = Vec::new();
-    for unit in &units {
-        let t = normalize_cps(&unit.text);
-        if t.is_empty() {
-            continue;
-        }
-        let score = local_align_unicode(&t, &q, -2, -2).score;
-        if score <= 0 {
-            continue;
-        }
-        matches.push(to_located(&unit.location, unit.source_index, score, &unit.text));
-    }
-    matches.sort_by(|a, b| b.score.cmp(&a.score).then(a.source_index.cmp(&b.source_index)));
+    let matches = locate_one(&units, &context, &value);
+    serde_json::to_string(&matches)
+        .ok()
+        .and_then(|s| CString::new(s).ok())
+        .map(|c| c.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
 
-    // Full matches (score >= context length) first; otherwise the single best.
-    let full: Vec<&LocatedUnit> = matches.iter().filter(|m| m.score as usize >= q.len()).collect();
-    let result: Vec<&LocatedUnit> = if full.is_empty() {
-        matches.iter().take(1).collect()
-    } else {
-        full
+/// Batch locate: `[{"context","value"}]` against generic units.
+///
+/// `queries_json` shape: `[{"context":"...","value":"..."}]` (`value` optional).
+/// Returns `[{"context","value","matches":[...]}]`, or a null pointer on bad input.
+#[derive(Deserialize)]
+struct LocateQuery {
+    context: String,
+    #[serde(default)]
+    value: String,
+}
+
+#[derive(Serialize)]
+struct LocateQueryResult {
+    context: String,
+    value: String,
+    matches: Vec<LocatedUnit>,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ancorit_locate_many(
+    units_json_ptr: *const c_char,
+    queries_json_ptr: *const c_char,
+) -> *mut c_char {
+    if units_json_ptr.is_null() || queries_json_ptr.is_null() {
+        return std::ptr::null_mut();
+    }
+    let units_json = unsafe { CStr::from_ptr(units_json_ptr) }.to_string_lossy().to_string();
+    let queries_json = unsafe { CStr::from_ptr(queries_json_ptr) }.to_string_lossy().to_string();
+
+    let ffi_units: Vec<FfiUnit> = match serde_json::from_str(&units_json) {
+        Ok(u) => u,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let units: Vec<TextUnit> = ffi_units
+        .iter()
+        .map(|u| TextUnit::new(u.text.clone(), to_location(u), u.source_index))
+        .collect();
+    let queries: Vec<LocateQuery> = match serde_json::from_str(&queries_json) {
+        Ok(q) => q,
+        Err(_) => return std::ptr::null_mut(),
     };
 
-    match serde_json::to_string(&result) {
-        Ok(s) => CString::new(s).map(|c| c.into_raw()).unwrap_or(std::ptr::null_mut()),
-        Err(_) => std::ptr::null_mut(),
-    }
+    let results: Vec<LocateQueryResult> = queries
+        .iter()
+        .map(|q| LocateQueryResult {
+            context: q.context.clone(),
+            value: q.value.clone(),
+            matches: locate_one(&units, &q.context, &q.value),
+        })
+        .collect();
+
+    serde_json::to_string(&results)
+        .ok()
+        .and_then(|s| CString::new(s).ok())
+        .map(|c| c.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }
