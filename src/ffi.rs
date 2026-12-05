@@ -9,7 +9,9 @@ use std::ffi::{c_char, CStr, CString};
 use serde::{Deserialize, Serialize};
 
 use crate::alignment::{local_align_unicode, Alignment};
+#[cfg(feature = "annotate")]
 use crate::annotate;
+#[cfg(feature = "annotate")]
 use crate::engine;
 use crate::model::{Location, TextUnit};
 use crate::normalize::{strict, trim};
@@ -118,6 +120,7 @@ fn normalize_cps(text: &str) -> Vec<u32> {
 
 /// Align `units_json` onto `markdown` and return the annotated Markdown as a
 /// NUL-terminated C string (caller frees with `ancorit_free`).
+#[cfg(feature = "annotate")]
 #[unsafe(no_mangle)]
 pub extern "C" fn ancorit_annotate(markdown_ptr: *const c_char, units_json_ptr: *const c_char) -> *mut c_char {
     let (markdown, units_json) =
