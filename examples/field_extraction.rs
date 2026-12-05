@@ -47,16 +47,16 @@ fn main() {
     // 1. OCR / image: Location::BBox
     println!("== OCR (BBox) ==");
     let ocr = vec![
-        TextUnit::new("陈翔", Location::BBox { top: 72, left: 58, bottom: 110, right: 137 }, 0),
+        TextUnit::new("张三", Location::BBox { top: 72, left: 58, bottom: 110, right: 137 }, 0),
         TextUnit::new(
-            "现居地：广州市 电话：18665020931",
+            "现居地：广州市 电话：13800138000",
             Location::BBox { top: 120, left: 52, bottom: 165, right: 418 },
             0,
         ),
     ];
     let fields = vec![
-        Field { name: "姓名", value: "陈翔", context: "陈翔" },
-        Field { name: "城市", value: "广州市", context: "现居地：广州市 电话：18665020931" },
+        Field { name: "姓名", value: "张三", context: "张三" },
+        Field { name: "城市", value: "广州市", context: "现居地：广州市 电话：13800138000" },
     ];
     for f in &fields {
         if let Some((loc, score)) = locate(&ocr, f.context) {

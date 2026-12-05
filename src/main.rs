@@ -48,8 +48,8 @@ fn main() {
     // Chinese resume, preserving the block structure and bounding boxes.
     let ocr = r#"{"documents":[
       {"metadata":{"page_number":1,"blocks":[
-        {"text":"Chen Xiang","bbox":{"x":58,"y":72,"width":79,"height":38}},
-        {"text":"Location Guangzhou Phone 18665020931 Age 33 Email 18665020931@163.com","bbox":{"x":52,"y":120,"width":366,"height":45}},
+        {"text":"Zhang San","bbox":{"x":58,"y":72,"width":79,"height":38}},
+        {"text":"Location Guangzhou Phone 13800138000 Age 33 Email example@example.com","bbox":{"x":52,"y":120,"width":366,"height":45}},
         {"text":"Work Experience","bbox":{"x":52,"y":191,"width":120,"height":20}},
         {"text":"2021/4-Present Symbio Systems Inc HSBC Role Java Engineer","bbox":{"x":16,"y":225,"width":481,"height":17}},
         {"text":"1 Built the intelligent information processing platform 2 Led LLM project development and delivery","bbox":{"x":16,"y":275,"width":300,"height":44}},
@@ -87,7 +87,7 @@ fn main() {
     ]}"#;
 
     // LLM-normalized Markdown for the same resume.
-    let markdown = "# Chen Xiang\n\nLocation: Guangzhou · Phone: 18665020931 · Age: 33\nEmail: 18665020931@163.com\n\n## Work Experience\n\n### 2021/4-Present · Symbio Systems Inc. (HSBC) · Java Engineer\n1. Built the intelligent information processing platform.\n2. Led LLM project development and delivery.\n3. Application architecture design and performance tuning.\n4. GCP cloud migration.\n\n## Project Experience\n\n### 2022/12-Present · HSBC Smart Workbench\nSmart Workbench is an enterprise platform for automated information extraction from unstructured documents.\n\n### 2021/4-2022/11 · HSBC Global QTrack System\nQTrack serves HSBC internal business email and IM processing with 50k messages per hour.\n\n### 2017/9-2020/6 · Warehouse Robot Dispatch System (swarm)\nIntelligent warehouse robot dispatch replacing manual operations.\n\n### 2017/2-2017/10 · Intelligent Warehouse Management System\nBuilt SpringCloud microservices for orders, outbound and inventory.\n\n## Skills\nDistributed microservices · AI engineering and LLM application development · Multi-language development (Java, Python, Rust) · Docker and Kubernetes.\n\n## Education\n2019-2023 South China Normal University, Computer Science, Bachelor.";
+    let markdown = "# Zhang San\n\nLocation: Guangzhou · Phone: 13800138000 · Age: 33\nEmail: example@example.com\n\n## Work Experience\n\n### 2021/4-Present · Symbio Systems Inc. (HSBC) · Java Engineer\n1. Built the intelligent information processing platform.\n2. Led LLM project development and delivery.\n3. Application architecture design and performance tuning.\n4. GCP cloud migration.\n\n## Project Experience\n\n### 2022/12-Present · HSBC Smart Workbench\nSmart Workbench is an enterprise platform for automated information extraction from unstructured documents.\n\n### 2021/4-2022/11 · HSBC Global QTrack System\nQTrack serves HSBC internal business email and IM processing with 50k messages per hour.\n\n### 2017/9-2020/6 · Warehouse Robot Dispatch System (swarm)\nIntelligent warehouse robot dispatch replacing manual operations.\n\n### 2017/2-2017/10 · Intelligent Warehouse Management System\nBuilt SpringCloud microservices for orders, outbound and inventory.\n\n## Skills\nDistributed microservices · AI engineering and LLM application development · Multi-language development (Java, Python, Rust) · Docker and Kubernetes.\n\n## Education\n2019-2023 South China Normal University, Computer Science, Bachelor.";
 
     let units = paddleocr_to_units(ocr);
     println!("=== PaddleOCR blocks: {} ===\n", units.len());

@@ -77,21 +77,21 @@ fn main() {
 
     // Simulated LLM extraction: field, value, verbatim context.
     let fields = vec![
-        Field { name: "姓名", value: "陈翔", context: "陈翔" },
+        Field { name: "姓名", value: "张三", context: "张三" },
         Field {
             name: "城市",
             value: "广州市",
-            context: "现居地：广州市 电话：18665020931",
+            context: "现居地：广州市 电话：13800138000",
         },
         Field {
             name: "电话",
-            value: "18665020931",
-            context: "现居地：广州市 电话：18665020931 年龄：33",
+            value: "13800138000",
+            context: "现居地：广州市 电话：13800138000 年龄：33",
         },
         Field {
             name: "邮箱",
-            value: "18665020931@163.com",
-            context: "邮箱：18665020931@163.com",
+            value: "example@example.com",
+            context: "邮箱：example@example.com",
         },
         Field {
             name: "公司",

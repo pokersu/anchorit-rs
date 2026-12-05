@@ -130,13 +130,13 @@ backend」的根本原因。
 
 1. **NFKD 分解**：连字 `ﬁ→fi`、全角 `Ａ→A`、数学符号 `²→2`、重音 `é→e+◌́`
 2. **ASCII 小写**：`A→a`（用 `to_ascii_lowercase`，避免 Unicode 多字符折叠）
-3. **保留 Unicode 字母数字**：中文「陈翔」、日文、阿拉伯文等全部保留
+3. **保留 Unicode 字母数字**：中文「张三」、日文、阿拉伯文等全部保留
 4. **非字母数字折叠**：`strict` 折成单个空格（保留词边界），`loose` 直接丢弃
 5. **combining mark 零宽度**：`é` 归一化成 `e`，不产生多余空格
 
 ```
 "USD: 1,234,567"  →  "usd 1 234 567"
-"陈翔"            →  "陈翔"
+"张三"            →  "张三"
 ```
 
 ### 4.2 Smith-Waterman 局部对齐（Gotoh 仿射 gap）
@@ -241,7 +241,7 @@ OCR 引擎适配器（如 PaddleOCR → units）在调用方实现。
 
 ```json
 [
-  {"text":"陈翔","kind":"bbox","top":72,"left":58,"bottom":110,"right":137,"source_index":0}
+  {"text":"张三","kind":"bbox","top":72,"left":58,"bottom":110,"right":137,"source_index":0}
 ]
 ```
 
@@ -266,7 +266,7 @@ void  ancorit_free(char* s);
 `ancorit_locate` 返回示例（bbox，value 非空时含 value 级子框估算）：
 
 ```json
-[{"kind":"bbox","source_index":0,"score":3,"text":"现居地：广州市 电话：18665020931",
+[{"kind":"bbox","source_index":0,"score":3,"text":"现居地：广州市 电话：13800138000",
   "top":120,"left":52,"bottom":165,"right":418,
   "value_top":120,"value_left":119,"value_bottom":165,"value_right":168}]
 ```
@@ -372,8 +372,8 @@ String units = PaddleOcr.toUnitsJson(ocrJson);
 
 // 块级 / value 级 / 批量定位
 String block = NativeAncorit.locate(units, "广州市");
-String value = NativeAncorit.locate(units, "现居地：广州市 电话：18665020931", "广州市");
-String batch = NativeAncorit.locateMany(units, "[{\"context\":\"陈翔\",\"value\":\"陈翔\"}]");
+String value = NativeAncorit.locate(units, "现居地：广州市 电话：13800138000", "广州市");
+String batch = NativeAncorit.locateMany(units, "[{\"context\":\"张三\",\"value\":\"张三\"}]");
 ```
 
 ---

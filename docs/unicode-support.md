@@ -69,7 +69,7 @@ d.is_alphabetic() || d.is_numeric()
 ## 6. 验证
 
 1. 英文 golden test（14 个对照 seq-smith）必须全过 → 证明无回归
-2. 新增多语言测试：中文 `"陈翔"` 对齐、日文、阿拉伯文，断言 span 正确
+2. 新增多语言测试：中文 `"张三"` 对齐、日文、阿拉伯文，断言 span 正确
 3. PaddleOCR 中文简历端到端：OCR block → align → 带 bbox 的 Markdown
 
 ## 7. 推荐路线
