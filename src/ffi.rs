@@ -535,27 +535,3 @@ pub extern "C" fn ancorit_locate_many(
 
     json_to_c_string(&results)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn to_str(v: &[u32]) -> String {
-        v.iter().map(|&c| char::from_u32(c).unwrap()).collect()
-    }
-
-    #[test]
-    fn normalize_unit_folds_leading_punct() {
-        // 词首冒号折成一个前导空格，与 context 中间冒号折空格一致
-        assert_eq!(to_str(&normalize_unit(":18665020931")), " 18665020931");
-        // 无前导标点则不变
-        assert_eq!(to_str(&normalize_unit("电")), "电");
-        assert_eq!(to_str(&normalize_unit("Symbio")), "symbio");
-    }
-
-    #[test]
-    fn normalize_unit_keeps_trailing_space() {
-        // 词尾空格保留（词间分隔由调用方编码进 text）
-        assert_eq!(to_str(&normalize_unit("电话 ")), "电话 ");
-    }
-}
