@@ -230,14 +230,6 @@ struct LocatedUnit {
     offset_start: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     offset_end: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    value_top: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    value_left: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    value_bottom: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    value_right: Option<i32>,
 }
 
 fn to_located(location: &Location, source_index: i32, score: i32, text: &str) -> LocatedUnit {
@@ -293,10 +285,11 @@ fn estimate_bbox(location: &Location, total: usize, aln: &Alignment) -> Option<(
 
 /// Locate one `{context, value}` against pre-normalized units.
 ///
-/// Aligns `context` against the full-document concatenation once, then returns
-/// every unit whose span overlaps the matched region. This naturally handles a
-/// context that falls inside a single unit or spans many. `value` (optional) is
-/// pin-pointed inside whichever covered unit fully contains it.
+/// - With a `value`: return the value's precise bbox (character-proportional
+///   estimate inside the single unit that fully contains it); if the value
+///   spans units, fall back to the context's block-level bboxes.
+/// - Without a `value`: return every unit whose span overlaps the matched
+///   context region (block-level bboxes).
 fn locate_one(prepared: &Prepared, context: &str, value: &str) -> Vec<LocatedUnit> {
     let q = normalize_cps(context);
     let v = normalize_cps(value);
@@ -311,27 +304,51 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str) -> Vec<LocatedUni
     let start = aln.a_start() as usize;
     let end = aln.a_end() as usize;
 
+    // With a value: prefer returning the value's precise bbox inside the single
+    // unit that fully contains it (context only disambiguates which unit).
+    if !v.is_empty() {
+        for nu in &prepared.units {
+            if nu.cps.is_empty() || nu.full_start >= nu.full_end {
+                continue;
+            }
+            if nu.full_start < end && nu.full_end > start {
+                let val_aln = local_align_unicode(&nu.cps, &v, -2, -2);
+                if (val_aln.score as usize) >= v.len() {
+                    if let Some((top, left, bottom, right)) =
+                        estimate_bbox(&nu.unit.location, nu.cps.len(), &val_aln)
+                    {
+                        let mut lu = to_located(
+                            &nu.unit.location,
+                            nu.unit.source_index,
+                            val_aln.score,
+                            &nu.unit.text,
+                        );
+                        // Replace the block-level bbox with the value's precise bbox.
+                        lu.top = Some(top);
+                        lu.left = Some(left);
+                        lu.bottom = Some(bottom);
+                        lu.right = Some(right);
+                        return vec![lu];
+                    }
+                }
+            }
+        }
+        // Value spans units or was not pinned down: fall through to block-level.
+    }
+
+    // Without a value (or value fallback): return every unit the context covers.
     let mut result = Vec::new();
     for nu in &prepared.units {
         if nu.cps.is_empty() || nu.full_start >= nu.full_end {
             continue;
         }
-        // Overlap: this unit's span intersects [start, end).
         if nu.full_start < end && nu.full_end > start {
-            let mut lu = to_located(&nu.unit.location, nu.unit.source_index, aln.score, &nu.unit.text);
-            // If a value is given, pin-point it inside whichever unit fully contains it.
-            if !v.is_empty() {
-                let val_aln = local_align_unicode(&nu.cps, &v, -2, -2);
-                if (val_aln.score as usize) >= v.len() {
-                    if let Some((vt, vl, vb, vr)) = estimate_bbox(&nu.unit.location, nu.cps.len(), &val_aln) {
-                        lu.value_top = Some(vt);
-                        lu.value_left = Some(vl);
-                        lu.value_bottom = Some(vb);
-                        lu.value_right = Some(vr);
-                    }
-                }
-            }
-            result.push(lu);
+            result.push(to_located(
+                &nu.unit.location,
+                nu.unit.source_index,
+                aln.score,
+                &nu.unit.text,
+            ));
         }
     }
     result

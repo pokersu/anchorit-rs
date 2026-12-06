@@ -947,8 +947,13 @@ quote 反查回坐标。
       context = "现居地：广州市 电话：13800138000"
       value   = "13800138000"（可选）
 
-输出：[{kind:"bbox", source_index:0, score:22, text:"现居地：广州市 电话：…",
-       top:120, left:52, bottom:165, right:418, value_*:…}]
+输出（不传 value → context 的块级 bbox）：
+       [{kind:"bbox", source_index:0, score:22, text:"现居地：广州市 电话：…",
+         top:120, left:52, bottom:165, right:418}]
+
+输出（传 value → value 的精确子框，直接作为 top/left/bottom/right 返回）：
+       [{kind:"bbox", source_index:0, score:3, text:"现居地：广州市 电话：…",
+         top:120, left:76, bottom:165, right:93}]
 ```
 
 **内部步骤**（`src/ffi.rs` 的 `locate_one`，约第 270 行）：
@@ -966,8 +971,9 @@ quote 反查回坐标。
 ④ 区间归属：遍历 units，找出 [start, end) 覆盖的所有 unit
    （full_start < end 且 full_end > start），返回它们的块级 Location
 
-⑤ value 精确定位（可选）：若 value 非空，在覆盖的 unit 里找 value 完整匹配的那个，
-   对它做字符比例估算（value_* 字段）
+⑤ 若 value 非空：在覆盖的 unit 里找 value 完整匹配的那个，对它做字符比例估算，
+   并**用 value 的精确子框替换块级 bbox 返回**（context 只是消歧辅助，value 才是
+   最终目标）；若 value 也跨 unit 无法精确定位，则退化为返回 context 的块级 bbox
 ```
 
 **为什么 context 对齐到「全文」而不是「单个 unit」**：`value` 很短（如 "USD"、"电话"），
@@ -985,7 +991,7 @@ quote 反查回坐标。
 它不知道「广州市」这三个字在这个框里的精确像素位置。但 UI 高亮往往想只框「广州市」，
 于是用「字符比例」估算它在块内的位置。
 
-**核心公式**（`src/ffi.rs` 的 `estimate_bbox`，约第 252 行）：
+**核心公式**（`src/ffi.rs` 的 `estimate_bbox`，约第 280 行）：
 
 ```
 value 在块内归一化序列的位置 = [aln.a_start(), aln.a_end())
@@ -1023,8 +1029,11 @@ value_right = 52 + 0.1111 × 366 = 93   （宽度约 17px）
 **粗定位**（框个大概）。要精确到词级，唯一可靠的是让 OCR 出词级 bbox——那时
 `estimate_bbox` 这步就退役了，改成「value 对齐到哪个词，直接拿词 bbox」。
 
-**代码位置**：`estimate_bbox` 约第 254 行，只在 `value` 非空且 unit 是 `BBox` 类型时
-被 `locate_one` 调用。
+**代码位置**：`estimate_bbox` 约第 280 行，只在 `value` 非空且 unit 是 `BBox` 类型时
+被 `locate_one` 调用；估算结果直接作为返回的 `top/left/bottom/right`（不再是附加字段）。
+
+**返回语义**：传 `value` 时，locate 返回的是 `value` 的精确子框（单个）；不传 `value`
+时，返回 `context` 覆盖的所有块级 bbox（可能多个）。
 
 ---
 
