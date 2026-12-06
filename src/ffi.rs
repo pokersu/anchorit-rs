@@ -149,21 +149,49 @@ pub extern "C" fn ancorit_free(s: *mut c_char) {
 // Locate (single + batch)
 // ---------------------------------------------------------------------
 
-/// A pre-normalized unit: the original `TextUnit` plus its code-point sequence,
-/// computed once so batch queries don't re-normalize the whole document.
+/// A pre-normalized unit: the original `TextUnit` plus its code-point sequence
+/// and its span in the concatenated full-document sequence, computed once so
+/// batch queries don't re-normalize the whole document.
 struct NormUnit {
     unit: TextUnit,
     cps: Vec<u32>,
+    full_start: usize,
+    full_end: usize,
 }
 
-fn prepare_units(units: Vec<TextUnit>) -> Vec<NormUnit> {
-    units
-        .into_iter()
-        .map(|u| {
-            let cps = normalize_cps(&u.text);
-            NormUnit { unit: u, cps }
-        })
-        .collect()
+/// Pre-normalized units plus the full-document concatenation, used as a
+/// fallback when a context spans multiple units.
+struct Prepared {
+    units: Vec<NormUnit>,
+    full: Vec<u32>,
+}
+
+fn prepare_units(units: Vec<TextUnit>) -> Prepared {
+    let mut units = units;
+    units.sort_by_key(|u| u.source_index);
+
+    let mut full: Vec<u32> = Vec::new();
+    let mut norm_units = Vec::new();
+    for u in units {
+        let cps = normalize_cps(&u.text);
+        if cps.is_empty() {
+            norm_units.push(NormUnit {
+                unit: u,
+                cps,
+                full_start: full.len(),
+                full_end: full.len(),
+            });
+            continue;
+        }
+        if !full.is_empty() {
+            full.push(' ' as u32); // separator between adjacent units
+        }
+        let start = full.len();
+        full.extend_from_slice(&cps);
+        let end = full.len();
+        norm_units.push(NormUnit { unit: u, cps, full_start: start, full_end: end });
+    }
+    Prepared { units: norm_units, full }
 }
 
 /// A single match: the unit's location (block-level) plus, for bbox units with
@@ -263,17 +291,57 @@ fn estimate_bbox(location: &Location, total: usize, aln: &Alignment) -> Option<(
     Some((top, vl.round() as i32, bottom, vr.round() as i32))
 }
 
+/// Full-document fallback: align `context` (already normalized as `q`) against
+/// the concatenation of all units, then return every unit whose span overlaps
+/// the matched region. This handles a context that spans multiple units.
+fn locate_across_units(prepared: &Prepared, q: &[u32], v: &[u32]) -> Vec<LocatedUnit> {
+    if q.is_empty() || prepared.full.is_empty() {
+        return Vec::new();
+    }
+    let aln = local_align_unicode(&prepared.full, q, -2, -2);
+    if aln.score <= 0 {
+        return Vec::new();
+    }
+    let start = aln.a_start() as usize;
+    let end = aln.a_end() as usize;
+
+    let mut result = Vec::new();
+    for nu in &prepared.units {
+        if nu.cps.is_empty() || nu.full_start >= nu.full_end {
+            continue;
+        }
+        // Overlap: this unit's span intersects [start, end).
+        if nu.full_start < end && nu.full_end > start {
+            let mut lu = to_located(&nu.unit.location, nu.unit.source_index, aln.score, &nu.unit.text);
+            // If a value is given, pin-point it inside whichever unit fully contains it.
+            if !v.is_empty() {
+                let val_aln = local_align_unicode(&nu.cps, v, -2, -2);
+                if (val_aln.score as usize) >= v.len() {
+                    if let Some((vt, vl, vb, vr)) = estimate_bbox(&nu.unit.location, nu.cps.len(), &val_aln) {
+                        lu.value_top = Some(vt);
+                        lu.value_left = Some(vl);
+                        lu.value_bottom = Some(vb);
+                        lu.value_right = Some(vr);
+                    }
+                }
+            }
+            result.push(lu);
+        }
+    }
+    result
+}
+
 /// Locate one `{context, value}` against pre-normalized units, best match first.
 ///
 /// `context` disambiguates which unit; `value` (optional) pin-points a sub-span
 /// inside it. Each unit's normalized sequence is aligned at most once per query.
-fn locate_one(units: &[NormUnit], context: &str, value: &str) -> Vec<LocatedUnit> {
+fn locate_one(prepared: &Prepared, context: &str, value: &str) -> Vec<LocatedUnit> {
     let q = normalize_cps(context);
     let v = normalize_cps(value);
     let query = if v.is_empty() { &q } else { &v };
 
     let mut matches = Vec::new();
-    for nu in units {
+    for nu in &prepared.units {
         if nu.cps.is_empty() {
             continue;
         }
@@ -306,18 +374,26 @@ fn locate_one(units: &[NormUnit], context: &str, value: &str) -> Vec<LocatedUnit
 
     matches.sort_by(|a, b| b.score.cmp(&a.score).then(a.source_index.cmp(&b.source_index)));
 
-    // Full matches (score >= query length) first; otherwise the single best.
+    // Full matches (score >= query length) within a single unit.
     let query_len = query.len();
     let full: Vec<LocatedUnit> = matches
         .iter()
         .filter(|m| m.score as usize >= query_len)
         .cloned()
         .collect();
-    if full.is_empty() {
-        matches.into_iter().take(1).collect()
-    } else {
-        full
+    if !full.is_empty() {
+        return full;
     }
+
+    // Fallback: the context may span multiple units. Align it against the
+    // full-document concatenation and return every overlapping unit.
+    let across = locate_across_units(prepared, &q, &v);
+    if !across.is_empty() {
+        return across;
+    }
+
+    // Last resort: the single best (possibly partial) match.
+    matches.into_iter().take(1).collect()
 }
 
 /// Locate `context` (optionally with a `value` for sub-block precision) against
