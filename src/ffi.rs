@@ -291,14 +291,20 @@ fn estimate_bbox(location: &Location, total: usize, aln: &Alignment) -> Option<(
     Some((top, vl.round() as i32, bottom, vr.round() as i32))
 }
 
-/// Full-document fallback: align `context` (already normalized as `q`) against
-/// the concatenation of all units, then return every unit whose span overlaps
-/// the matched region. This handles a context that spans multiple units.
-fn locate_across_units(prepared: &Prepared, q: &[u32], v: &[u32]) -> Vec<LocatedUnit> {
+/// Locate one `{context, value}` against pre-normalized units.
+///
+/// Aligns `context` against the full-document concatenation once, then returns
+/// every unit whose span overlaps the matched region. This naturally handles a
+/// context that falls inside a single unit or spans many. `value` (optional) is
+/// pin-pointed inside whichever covered unit fully contains it.
+fn locate_one(prepared: &Prepared, context: &str, value: &str) -> Vec<LocatedUnit> {
+    let q = normalize_cps(context);
+    let v = normalize_cps(value);
     if q.is_empty() || prepared.full.is_empty() {
         return Vec::new();
     }
-    let aln = local_align_unicode(&prepared.full, q, -2, -2);
+
+    let aln = local_align_unicode(&prepared.full, &q, -2, -2);
     if aln.score <= 0 {
         return Vec::new();
     }
@@ -315,7 +321,7 @@ fn locate_across_units(prepared: &Prepared, q: &[u32], v: &[u32]) -> Vec<Located
             let mut lu = to_located(&nu.unit.location, nu.unit.source_index, aln.score, &nu.unit.text);
             // If a value is given, pin-point it inside whichever unit fully contains it.
             if !v.is_empty() {
-                let val_aln = local_align_unicode(&nu.cps, v, -2, -2);
+                let val_aln = local_align_unicode(&nu.cps, &v, -2, -2);
                 if (val_aln.score as usize) >= v.len() {
                     if let Some((vt, vl, vb, vr)) = estimate_bbox(&nu.unit.location, nu.cps.len(), &val_aln) {
                         lu.value_top = Some(vt);
@@ -329,71 +335,6 @@ fn locate_across_units(prepared: &Prepared, q: &[u32], v: &[u32]) -> Vec<Located
         }
     }
     result
-}
-
-/// Locate one `{context, value}` against pre-normalized units, best match first.
-///
-/// `context` disambiguates which unit; `value` (optional) pin-points a sub-span
-/// inside it. Each unit's normalized sequence is aligned at most once per query.
-fn locate_one(prepared: &Prepared, context: &str, value: &str) -> Vec<LocatedUnit> {
-    let q = normalize_cps(context);
-    let v = normalize_cps(value);
-    let query = if v.is_empty() { &q } else { &v };
-
-    let mut matches = Vec::new();
-    for nu in &prepared.units {
-        if nu.cps.is_empty() {
-            continue;
-        }
-
-        // When a separate value is given, the context must also match this unit
-        // (disambiguation); otherwise a single align does both jobs.
-        let aln = if !v.is_empty() && !q.is_empty() {
-            if (local_align_unicode(&nu.cps, &q, -2, -2).score as usize) < q.len() {
-                continue;
-            }
-            local_align_unicode(&nu.cps, query, -2, -2)
-        } else {
-            local_align_unicode(&nu.cps, query, -2, -2)
-        };
-        if aln.score <= 0 {
-            continue;
-        }
-
-        let mut lu = to_located(&nu.unit.location, nu.unit.source_index, aln.score, &nu.unit.text);
-        if !v.is_empty() {
-            if let Some((vt, vl, vb, vr)) = estimate_bbox(&nu.unit.location, nu.cps.len(), &aln) {
-                lu.value_top = Some(vt);
-                lu.value_left = Some(vl);
-                lu.value_bottom = Some(vb);
-                lu.value_right = Some(vr);
-            }
-        }
-        matches.push(lu);
-    }
-
-    matches.sort_by(|a, b| b.score.cmp(&a.score).then(a.source_index.cmp(&b.source_index)));
-
-    // Full matches (score >= query length) within a single unit.
-    let query_len = query.len();
-    let full: Vec<LocatedUnit> = matches
-        .iter()
-        .filter(|m| m.score as usize >= query_len)
-        .cloned()
-        .collect();
-    if !full.is_empty() {
-        return full;
-    }
-
-    // Fallback: the context may span multiple units. Align it against the
-    // full-document concatenation and return every overlapping unit.
-    let across = locate_across_units(prepared, &q, &v);
-    if !across.is_empty() {
-        return across;
-    }
-
-    // Last resort: the single best (possibly partial) match.
-    matches.into_iter().take(1).collect()
 }
 
 /// Locate `context` (optionally with a `value` for sub-block precision) against

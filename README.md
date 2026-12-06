@@ -955,29 +955,27 @@ quote 反查回坐标。
 
 ```
 ① 归一化：context → q，value → v（都是 code point 序列）
-   query = value 非空 ? value : context
 
-② 预归一化 units 一次（prepare_units），所有 query 复用（批量时省时）
+② 预归一化 units 一次（prepare_units）：按 source_index 排序，把所有 unit 的归一化
+   文本拼接成「全文序列」，并记录每个 unit 在全文里的字符区间 [full_start, full_end)
+   （批量时全部 query 复用）
 
-③ 对每个 unit，用 local_align 打分：
-   a) 若 value 非空：先 align(unit, context)
-      分数 < context 长度 → 这个 unit 不是 context 所在的块 → 跳过
-      （这就是「消歧」：文档里有 50 个 "USD"，context 帮你锁定是哪个块）
-   b) align(unit, query) → 得到分数 + 匹配区间
+③ 一次全文对齐：local_align(全文, context) → 得到 context 在全文里的 [start, end)
+   —— 这是唯一一次对齐；局部对齐天然支持「单 unit」「跨任意数量 unit」「部分匹配」
 
-④ 分数 > 0 的 unit 进入候选，转成 LocatedUnit（含坐标 + 分数 + 原文）
+④ 区间归属：遍历 units，找出 [start, end) 覆盖的所有 unit
+   （full_start < end 且 full_end > start），返回它们的块级 Location
 
-⑤ 排序（分数降序，同分按 source_index）
-
-⑥ 过滤：保留「完整匹配」（分数 ≥ query 长度）的；若一个都没有，退回取分数最高的那一个
+⑤ value 精确定位（可选）：若 value 非空，在覆盖的 unit 里找 value 完整匹配的那个，
+   对它做字符比例估算（value_* 字段）
 ```
 
-**为什么第 ③ 步要分「context 消歧 + value 定位」两段**：`value` 通常很短（如 "USD"、
-"电话"），在整份文档里会撞上很多次；`context` 是 LLM 引用的一句原文，更长、更独特，
-用它先锁定「哪个块」，再用 `value` 在块内精确定位。两个信息配合，既解决歧义又精确
-到子块。
+**为什么 context 对齐到「全文」而不是「单个 unit」**：`value` 很短（如 "USD"、"电话"），
+在文档里会撞上很多次；`context` 是 LLM 引用的一句原文，更长、更独特。把 context 对齐
+到全文，一次就锁定了「它覆盖了哪些块」，既解决 value 的歧义，又天然支持 context 跨
+多个块（OCR 常在行边界切块，context 很容易跨块）。
 
-**代码位置**：`locate_one` 约第 278 行、`prepare_units` 约第 159 行。
+**代码位置**：`locate_one` 约第 300 行、`prepare_units` 约第 169 行。
 
 ---
 
@@ -1088,24 +1086,21 @@ ancorit_locate(units_json, context, value)                [ffi.rs:326，FFI 入�
 ├─ cstr_to_string() × 3       读取三个 C 字符串参数
 ├─ parse_units(units_json)    JSON → Vec<TextUnit>
 │
-├─ prepare_units(units)       ★ 预归一化：TextUnit → NormUnit  [ffi.rs:159]
-│    └─ 对每个 unit：normalize_cps(text) → Vec<u32>（缓存，批量复用）
+├─ prepare_units(units)       ★ 预归一化 + 全文拼接：TextUnit → Prepared  [ffi.rs:169]
+│    └─ 按 source_index 排序，归一化每个 unit，拼成 full 序列，记录每个 unit 的区间
 │         └─ strict(text) + trim(...)                       [normalize.rs]
 │
-├─ locate_one(norm, context, value)   ★ 核心定位             [ffi.rs:270]
+├─ locate_one(prepared, context, value)   ★ 核心定位          [ffi.rs:300]
 │    │
 │    ├─ normalize_cps(context) → q、normalize_cps(value) → v
 │    │
-│    ├─ 对每个 NormUnit：
-│    │    ├─ （value 非空时）local_align_unicode(unit.cps, q)  ← context 消歧
-│    │    │    └─ 分数 < q.len() → 跳过（不是这个块）
-│    │    ├─ local_align_unicode(unit.cps, query)  ★ 底层对齐 [alignment.rs:1150]
-│    │    │    └─ align_generic(...)  → Gotoh 递推            [alignment.rs:982]
-│    │    │         └─ compute_cell / update_gaps / traceback
-│    │    └─ 分数 > 0 → to_located(Location) → LocatedUnit
+│    ├─ local_align_unicode(full, q)  ★ 一次全文对齐   [alignment.rs:1150]
+│    │    └─ align_generic(...)  → Gotoh 递推            [alignment.rs:982]
+│    │         └─ compute_cell / update_gaps / traceback
 │    │
-│    ├─ 排序（分数降序）
-│    └─ 过滤：完整匹配（score ≥ query 长度）或取最高分
+│    ├─ 区间归属：遍历 units，[start,end) 覆盖的 unit → to_located(Location)
+│    │
+│    └─ value 定位（可选）：覆盖 unit 里 value 完整匹配的那个 → estimate_bbox
 │
 └─ json_to_c_string()          返回 JSON 数组
 ```
@@ -1126,7 +1121,7 @@ locate_one 内部（value 非空且 unit 是 BBox 时）：
 │
 ├─ local_align_unicode(unit.cps, value) → aln        ← 前面已算好（对齐结果）
 │
-└─ estimate_bbox(unit.location, total, &aln)         [ffi.rs:252]
+└─ estimate_bbox(unit.location, total, &aln)         [ffi.rs:280]
      │
      ├─ 从 unit.location 取出 BBox{top,left,bottom,right}
      ├─ total = unit.cps.len()（归一化后字符总数）
@@ -1148,7 +1143,7 @@ locate_one 内部（value 非空且 unit 是 BBox 时）：
 | | annotate | locate | locate value 估算 |
 |---|---|---|---|
 | 是否经过 engine | ✅ 是（迭代对齐） | ❌ 否 | ❌ 否（复用 locate 的结果） |
-| 底层对齐次数 | 多轮（每轮多次 local_align） | 每 unit 至多 2 次 | 0 次（复用） |
+| 底层对齐次数 | 多轮（每轮多次 local_align） | 1 次（全文对齐） | 0 次（复用） |
 | 依赖模块 | alignment+normalize+engine+annotate | alignment+normalize+model | 无额外依赖 |
 | feature | 需 `annotate` | 只需 `ffi` | 随 locate 一起 |
 | 适用场景 | 整篇文档对齐+注释 | 字段/片段定位 | 块内子框粗定位 |
