@@ -14,7 +14,7 @@ use crate::annotate;
 #[cfg(feature = "annotate")]
 use crate::engine;
 use crate::model::{Location, TextUnit};
-use crate::normalize::{strict, trim};
+use crate::normalize::{folds_to_space, strict, trim};
 
 // ---------------------------------------------------------------------
 // Unit wire format (input side)
@@ -114,6 +114,28 @@ fn normalize_cps(text: &str) -> Vec<u32> {
     trim(&nt).chars.iter().map(|&c| c as u32).collect()
 }
 
+/// Like `normalize_cps`, but keeps leading/trailing spaces. Used for units, so
+/// a unit whose text ends with a space carries that separator into the
+/// full-document concatenation (the caller encodes inter-word spacing in the
+/// text, rather than the concat guessing it).
+///
+/// `strict` drops a leading foldable char (`:18665020931` → `18665020931`) while
+/// the same char mid-context folds to a space (`电话:18665020931` → `电话 18665020931`).
+/// Fold a leading foldable char back into one leading space so a unit stays
+/// consistent with the identical punctuation inside a context.
+fn normalize_unit(text: &str) -> Vec<u32> {
+    let nt = strict(text);
+    let leading_fold = text.chars().next().map(folds_to_space).unwrap_or(false);
+    if leading_fold {
+        let mut v = Vec::with_capacity(nt.chars.len() + 1);
+        v.push(' ' as u32);
+        v.extend(nt.chars.iter().map(|&c| c as u32));
+        v
+    } else {
+        nt.chars.iter().map(|&c| c as u32).collect()
+    }
+}
+
 // ---------------------------------------------------------------------
 // ancorit_annotate / ancorit_free
 // ---------------------------------------------------------------------
@@ -173,7 +195,10 @@ fn prepare_units(units: Vec<TextUnit>) -> Prepared {
     let mut full: Vec<u32> = Vec::new();
     let mut norm_units = Vec::new();
     for u in units {
-        let cps = normalize_cps(&u.text);
+        // Keep the unit's own spaces: inter-word spacing is carried in the text
+        // (the caller appends a trailing space when the original has one), so
+        // the concatenation must not inject extra separators.
+        let cps = normalize_unit(&u.text);
         if cps.is_empty() {
             norm_units.push(NormUnit {
                 unit: u,
@@ -183,13 +208,14 @@ fn prepare_units(units: Vec<TextUnit>) -> Prepared {
             });
             continue;
         }
-        if !full.is_empty() {
-            full.push(' ' as u32); // separator between adjacent units
-        }
         let start = full.len();
         full.extend_from_slice(&cps);
         let end = full.len();
         norm_units.push(NormUnit { unit: u, cps, full_start: start, full_end: end });
+    }
+    // A trailing space on the last unit is a dangling separator; drop it.
+    while full.last() == Some(&(' ' as u32)) {
+        full.pop();
     }
     Prepared { units: norm_units, full }
 }
@@ -348,43 +374,66 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str, precise: bool) ->
     // rounded for a clean JSON value; used as the confidence for block-level results.
     let ctx_coverage = (aln.score as f64 / q.len().max(1) as f64 * 1000.0).round() / 1000.0;
 
-    // With precise estimation enabled and a value: prefer returning the value's
-    // precise bbox inside the single unit that (largely) contains it (context
-    // only disambiguates which unit). A coverage threshold (not exact match)
-    // tolerates light LLM rewrites of the value.
+    // With precise estimation enabled and a value: align the value against the
+    // context's matched slice (so a repeated value resolves to the occurrence the
+    // context points at), then return every unit the value's span covers.
     if precise && !v.is_empty() {
-        for nu in &prepared.units {
-            if nu.cps.is_empty() || nu.full_start >= nu.full_end {
-                continue;
-            }
-            if nu.full_start < end && nu.full_end > start {
-                let val_aln = local_align_unicode(&nu.cps, &v, -2, -2);
-                let val_coverage = val_aln.score as f64 / v.len().max(1) as f64;
-                if val_coverage >= VALUE_COVERAGE_THRESHOLD {
-                    if let Some((top, left, bottom, right)) =
-                        estimate_bbox(&nu.unit.location, nu.cps.len(), &val_aln)
-                    {
-                        let cov = (val_coverage * 1000.0).round() / 1000.0;
-                        let mut lu = LocatedUnit::from_location(
+        let ctx_slice = &prepared.full[start..end];
+        if !ctx_slice.is_empty() {
+            let val_aln = local_align_unicode(ctx_slice, &v, -2, -2);
+            let val_coverage = val_aln.score as f64 / v.len().max(1) as f64;
+            if val_coverage >= VALUE_COVERAGE_THRESHOLD {
+                // Value span in the full-document sequence.
+                let v_start = start + val_aln.a_start() as usize;
+                let v_end = start + val_aln.a_end() as usize;
+                let cov = (val_coverage * 1000.0).round() / 1000.0;
+
+                let mut result = Vec::new();
+                for nu in &prepared.units {
+                    if nu.cps.is_empty() || nu.full_start >= nu.full_end {
+                        continue;
+                    }
+                    if nu.full_start < v_end && nu.full_end > v_start {
+                        result.push(LocatedUnit::from_location(
                             &nu.unit.location,
                             nu.unit.source_index,
                             val_aln.score,
                             cov,
                             &nu.unit.text,
-                        );
-                        // Replace the block-level bbox with the value's precise bbox.
-                        if let LocatedUnit::Bbox { top: t, left: l, bottom: b, right: r, .. } = &mut lu {
-                            *t = top;
-                            *l = left;
-                            *b = bottom;
-                            *r = right;
-                        }
-                        return vec![lu];
+                        ));
                     }
+                }
+
+                // If the value sits inside a single unit (block-level source),
+                // sharpen that one bbox to the value's sub-box.
+                if result.len() == 1 {
+                    if let Some(nu) = prepared.units.iter().find(|nu| {
+                        !nu.cps.is_empty()
+                            && nu.full_start < v_end
+                            && nu.full_end > v_start
+                    }) {
+                        let unit_aln = local_align_unicode(&nu.cps, &v, -2, -2);
+                        if let Some((top, left, bottom, right)) =
+                            estimate_bbox(&nu.unit.location, nu.cps.len(), &unit_aln)
+                        {
+                            if let LocatedUnit::Bbox { top: t, left: l, bottom: b, right: r, .. } =
+                                &mut result[0]
+                            {
+                                *t = top;
+                                *l = left;
+                                *b = bottom;
+                                *r = right;
+                            }
+                        }
+                    }
+                }
+
+                if !result.is_empty() {
+                    return result;
                 }
             }
         }
-        // Value spans units or was not pinned down: fall through to block-level.
+        // Value didn't reach the coverage threshold: fall through to block-level.
     }
 
     // Without a value (or value fallback): return every unit the context covers.
@@ -485,4 +534,28 @@ pub extern "C" fn ancorit_locate_many(
         .collect();
 
     json_to_c_string(&results)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn to_str(v: &[u32]) -> String {
+        v.iter().map(|&c| char::from_u32(c).unwrap()).collect()
+    }
+
+    #[test]
+    fn normalize_unit_folds_leading_punct() {
+        // 词首冒号折成一个前导空格，与 context 中间冒号折空格一致
+        assert_eq!(to_str(&normalize_unit(":18665020931")), " 18665020931");
+        // 无前导标点则不变
+        assert_eq!(to_str(&normalize_unit("电")), "电");
+        assert_eq!(to_str(&normalize_unit("Symbio")), "symbio");
+    }
+
+    #[test]
+    fn normalize_unit_keeps_trailing_space() {
+        // 词尾空格保留（词间分隔由调用方编码进 text）
+        assert_eq!(to_str(&normalize_unit("电话 ")), "电话 ");
+    }
 }

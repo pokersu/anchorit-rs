@@ -85,6 +85,15 @@ pub fn nfkd_alnum(c: char) -> String {
     out
 }
 
+/// True when a char folds to a space in strict normalization: it decomposes to
+/// no alphanumeric and no combining mark (i.e. pure punctuation or whitespace).
+/// `strict` drops such chars when they lead the string (`!out.is_empty()` guard),
+/// but a caller that keeps spaces — word-level units — must fold a leading one
+/// into a space to stay consistent with the same char appearing mid-text.
+pub fn folds_to_space(c: char) -> bool {
+    c.nfkd().all(|d| !d.is_alphanumeric() && !d.is_mark())
+}
+
 /// Sorted, merged byte spans whose content is zero-width for alignment:
 /// HTML comments/tags and the wrapper portions of inline Markdown links.
 pub fn strip_spans(text: &str) -> Vec<(usize, usize)> {
