@@ -21,55 +21,63 @@ use crate::normalize::{strict, trim};
 // ---------------------------------------------------------------------
 
 #[derive(Deserialize)]
-struct FfiUnit {
-    text: String,
-    kind: String,
-    #[serde(default)]
-    start_ms: i64,
-    #[serde(default)]
-    end_ms: i64,
-    #[serde(default)]
-    top: i32,
-    #[serde(default)]
-    left: i32,
-    #[serde(default)]
-    bottom: i32,
-    #[serde(default)]
-    right: i32,
-    #[serde(default)]
-    sheet: String,
-    #[serde(default)]
-    row: i32,
-    #[serde(default)]
-    col: i32,
-    #[serde(default)]
-    end_row: i32,
-    #[serde(default)]
-    end_col: i32,
-    #[serde(default)]
-    selector: String,
-    #[serde(default)]
-    offset_start: usize,
-    #[serde(default)]
-    offset_end: usize,
-    #[serde(default)]
-    source_index: i32,
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum FfiUnit {
+    Time {
+        text: String,
+        start_ms: i64,
+        end_ms: i64,
+        source_index: i32,
+    },
+    Bbox {
+        text: String,
+        top: i32,
+        left: i32,
+        bottom: i32,
+        right: i32,
+        source_index: i32,
+    },
+    Cell {
+        text: String,
+        sheet: String,
+        row: i32,
+        col: i32,
+        end_row: i32,
+        end_col: i32,
+        source_index: i32,
+    },
+    Selector {
+        text: String,
+        selector: String,
+        source_index: i32,
+    },
+    Offset {
+        text: String,
+        offset_start: usize,
+        offset_end: usize,
+        source_index: i32,
+    },
 }
 
-fn to_location(u: &FfiUnit) -> Location {
-    match u.kind.as_str() {
-        "time" => Location::Time { start_ms: u.start_ms, end_ms: u.end_ms },
-        "bbox" => Location::BBox { top: u.top, left: u.left, bottom: u.bottom, right: u.right },
-        "cell" => Location::Cell {
-            sheet: u.sheet.clone(),
-            row: u.row,
-            col: u.col,
-            end_row: u.end_row,
-            end_col: u.end_col,
-        },
-        "selector" => Location::Selector(u.selector.clone()),
-        "offset" => Location::Offset { start: u.offset_start, end: u.offset_end },
-        other => panic!("unknown location kind: {other}"),
+impl FfiUnit {
+    fn into_text_unit(self) -> TextUnit {
+        match self {
+            FfiUnit::Time { text, start_ms, end_ms, source_index } => {
+                TextUnit::new(text, Location::Time { start_ms, end_ms }, source_index)
+            }
+            FfiUnit::Bbox { text, top, left, bottom, right, source_index } => {
+                TextUnit::new(text, Location::BBox { top, left, bottom, right }, source_index)
+            }
+            FfiUnit::Cell { text, sheet, row, col, end_row, end_col, source_index } => {
+                TextUnit::new(text, Location::Cell { sheet, row, col, end_row, end_col }, source_index)
+            }
+            FfiUnit::Selector { text, selector, source_index } => {
+                TextUnit::new(text, Location::Selector(selector), source_index)
+            }
+            FfiUnit::Offset { text, offset_start, offset_end, source_index } => {
+                TextUnit::new(text, Location::Offset { start: offset_start, end: offset_end }, source_index)
+            }
+        }
     }
 }
 
@@ -89,15 +97,7 @@ unsafe fn cstr_to_string(ptr: *const c_char) -> Option<String> {
 /// Parse units JSON into `TextUnit`s (moves `text` out, avoiding a clone).
 fn parse_units(json: &str) -> Option<Vec<TextUnit>> {
     let ffi_units: Vec<FfiUnit> = serde_json::from_str(json).ok()?;
-    Some(
-        ffi_units
-            .into_iter()
-            .map(|u| {
-                let loc = to_location(&u);
-                TextUnit::new(u.text, loc, u.source_index)
-            })
-            .collect(),
-    )
+    Some(ffi_units.into_iter().map(|u| u.into_text_unit()).collect())
 }
 
 /// Serialize a value to JSON and hand back a C string (null on failure).
@@ -194,77 +194,95 @@ fn prepare_units(units: Vec<TextUnit>) -> Prepared {
     Prepared { units: norm_units, full }
 }
 
-/// A single match: the unit's location (block-level) plus, for bbox units with
-/// a value, a character-proportional sub-block estimate.
-#[derive(Serialize, Clone, Default)]
-struct LocatedUnit {
-    kind: String,
-    source_index: i32,
-    score: i32,
-    text: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    start_ms: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    end_ms: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    top: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    left: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    bottom: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    right: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    sheet: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    row: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    col: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    end_row: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    end_col: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    selector: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    offset_start: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    offset_end: Option<usize>,
+/// A single match: the target's location, serialized with a `kind` discriminator.
+#[derive(Serialize, Clone)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum LocatedUnit {
+    Time {
+        source_index: i32,
+        score: i32,
+        text: String,
+        start_ms: i64,
+        end_ms: i64,
+    },
+    Bbox {
+        source_index: i32,
+        score: i32,
+        text: String,
+        top: i32,
+        left: i32,
+        bottom: i32,
+        right: i32,
+    },
+    Cell {
+        source_index: i32,
+        score: i32,
+        text: String,
+        sheet: String,
+        row: i32,
+        col: i32,
+        end_row: i32,
+        end_col: i32,
+    },
+    Selector {
+        source_index: i32,
+        score: i32,
+        text: String,
+        selector: String,
+    },
+    Offset {
+        source_index: i32,
+        score: i32,
+        text: String,
+        offset_start: usize,
+        offset_end: usize,
+    },
 }
 
-fn to_located(location: &Location, source_index: i32, score: i32, text: &str) -> LocatedUnit {
-    let mut u = LocatedUnit {
-        kind: location.kind().to_string(),
-        source_index,
-        score,
-        text: text.to_string(),
-        ..Default::default()
-    };
-    match location {
-        Location::Time { start_ms, end_ms } => {
-            u.start_ms = Some(*start_ms);
-            u.end_ms = Some(*end_ms);
-        }
-        Location::BBox { top, left, bottom, right } => {
-            u.top = Some(*top);
-            u.left = Some(*left);
-            u.bottom = Some(*bottom);
-            u.right = Some(*right);
-        }
-        Location::Cell { sheet, row, col, end_row, end_col } => {
-            u.sheet = Some(sheet.clone());
-            u.row = Some(*row);
-            u.col = Some(*col);
-            u.end_row = Some(*end_row);
-            u.end_col = Some(*end_col);
-        }
-        Location::Selector(s) => u.selector = Some(s.clone()),
-        Location::Offset { start, end } => {
-            u.offset_start = Some(*start);
-            u.offset_end = Some(*end);
+impl LocatedUnit {
+    fn from_location(location: &Location, source_index: i32, score: i32, text: &str) -> LocatedUnit {
+        match location {
+            Location::Time { start_ms, end_ms } => LocatedUnit::Time {
+                source_index,
+                score,
+                text: text.to_string(),
+                start_ms: *start_ms,
+                end_ms: *end_ms,
+            },
+            Location::BBox { top, left, bottom, right } => LocatedUnit::Bbox {
+                source_index,
+                score,
+                text: text.to_string(),
+                top: *top,
+                left: *left,
+                bottom: *bottom,
+                right: *right,
+            },
+            Location::Cell { sheet, row, col, end_row, end_col } => LocatedUnit::Cell {
+                source_index,
+                score,
+                text: text.to_string(),
+                sheet: sheet.clone(),
+                row: *row,
+                col: *col,
+                end_row: *end_row,
+                end_col: *end_col,
+            },
+            Location::Selector(s) => LocatedUnit::Selector {
+                source_index,
+                score,
+                text: text.to_string(),
+                selector: s.clone(),
+            },
+            Location::Offset { start, end } => LocatedUnit::Offset {
+                source_index,
+                score,
+                text: text.to_string(),
+                offset_start: *start,
+                offset_end: *end,
+            },
         }
     }
-    u
 }
 
 /// Character-proportional sub-block estimate, reusing an already-computed
@@ -317,17 +335,19 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str) -> Vec<LocatedUni
                     if let Some((top, left, bottom, right)) =
                         estimate_bbox(&nu.unit.location, nu.cps.len(), &val_aln)
                     {
-                        let mut lu = to_located(
+                        let mut lu = LocatedUnit::from_location(
                             &nu.unit.location,
                             nu.unit.source_index,
                             val_aln.score,
                             &nu.unit.text,
                         );
                         // Replace the block-level bbox with the value's precise bbox.
-                        lu.top = Some(top);
-                        lu.left = Some(left);
-                        lu.bottom = Some(bottom);
-                        lu.right = Some(right);
+                        if let LocatedUnit::Bbox { top: t, left: l, bottom: b, right: r, .. } = &mut lu {
+                            *t = top;
+                            *l = left;
+                            *b = bottom;
+                            *r = right;
+                        }
                         return vec![lu];
                     }
                 }
@@ -343,7 +363,7 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str) -> Vec<LocatedUni
             continue;
         }
         if nu.full_start < end && nu.full_end > start {
-            result.push(to_located(
+            result.push(LocatedUnit::from_location(
                 &nu.unit.location,
                 nu.unit.source_index,
                 aln.score,
