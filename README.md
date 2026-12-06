@@ -948,11 +948,11 @@ quote 反查回坐标。
       value   = "13800138000"（可选）
 
 输出（不传 value → context 的块级 bbox）：
-       [{kind:"bbox", source_index:0, score:22, text:"现居地：广州市 电话：…",
+       [{kind:"bbox", source_index:0, score:22, coverage:0.92, text:"现居地：广州市 电话：…",
          top:120, left:52, bottom:165, right:418}]
 
 输出（传 value → value 的精确子框，直接作为 top/left/bottom/right 返回）：
-       [{kind:"bbox", source_index:0, score:3, text:"现居地：广州市 电话：…",
+       [{kind:"bbox", source_index:0, score:3, coverage:1.0, text:"现居地：广州市 电话：…",
          top:120, left:76, bottom:165, right:93}]
 ```
 
@@ -971,10 +971,11 @@ quote 反查回坐标。
 ④ 区间归属：遍历 units，找出 [start, end) 覆盖的所有 unit
    （full_start < end 且 full_end > start），返回它们的块级 Location
 
-⑤ 若开启精确估算（`precise`）且 value 非空：在覆盖的 unit 里找 value 完整匹配的
-   那个，对它做字符比例估算，并**用 value 的精确子框替换块级 bbox 返回**（context
-   只是消歧辅助，value 才是最终目标）；若 value 也跨 unit 无法精确定位，则退化为
-   返回 context 的块级 bbox。若未开启 `precise`，则**始终返回块级 bbox**
+⑤ 若开启精确估算（`precise`）且 value 非空：在覆盖的 unit 里找 value **覆盖率
+   ≥ 0.8** 的那个（不是要求完整匹配，容忍轻微改写），对它做字符比例估算，并**用
+   value 的精确子框替换块级 bbox 返回**（context 只是消歧辅助，value 才是最终目标）；
+   若 value 也跨 unit 无法精确定位，则退化为返回 context 的块级 bbox。若未开启
+   `precise`，则**始终返回块级 bbox**
 ```
 
 **为什么 context 对齐到「全文」而不是「单个 unit」**：`value` 很短（如 "USD"、"电话"），
@@ -1043,6 +1044,10 @@ value_right = 52 + 0.1111 × 366 = 93   （宽度约 17px）
 | false | 任意 | context 覆盖的块级 bbox（不做估算） |
 
 批量接口（`ancorit_locate_many`）的每个 query 也有独立的 `precise` 字段，默认 false。
+
+每个结果都带 **`coverage`** 字段（匹配分数 ÷ 目标归一化长度，0~1）：块级结果是
+context 的覆盖率，精确子框是 value 的覆盖率。调用方可据此设置信度阈值（如
+`coverage < 0.7` 判「低置信、可能不准」）。
 
 ---
 

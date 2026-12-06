@@ -195,12 +195,15 @@ fn prepare_units(units: Vec<TextUnit>) -> Prepared {
 }
 
 /// A single match: the target's location, serialized with a `kind` discriminator.
+/// `coverage` is the matched fraction of the query (score / query length), for
+/// callers to gate on confidence.
 #[derive(Serialize, Clone)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum LocatedUnit {
     Time {
         source_index: i32,
         score: i32,
+        coverage: f64,
         text: String,
         start_ms: i64,
         end_ms: i64,
@@ -208,6 +211,7 @@ enum LocatedUnit {
     Bbox {
         source_index: i32,
         score: i32,
+        coverage: f64,
         text: String,
         top: i32,
         left: i32,
@@ -217,6 +221,7 @@ enum LocatedUnit {
     Cell {
         source_index: i32,
         score: i32,
+        coverage: f64,
         text: String,
         sheet: String,
         row: i32,
@@ -227,12 +232,14 @@ enum LocatedUnit {
     Selector {
         source_index: i32,
         score: i32,
+        coverage: f64,
         text: String,
         selector: String,
     },
     Offset {
         source_index: i32,
         score: i32,
+        coverage: f64,
         text: String,
         offset_start: usize,
         offset_end: usize,
@@ -240,11 +247,18 @@ enum LocatedUnit {
 }
 
 impl LocatedUnit {
-    fn from_location(location: &Location, source_index: i32, score: i32, text: &str) -> LocatedUnit {
+    fn from_location(
+        location: &Location,
+        source_index: i32,
+        score: i32,
+        coverage: f64,
+        text: &str,
+    ) -> LocatedUnit {
         match location {
             Location::Time { start_ms, end_ms } => LocatedUnit::Time {
                 source_index,
                 score,
+                coverage,
                 text: text.to_string(),
                 start_ms: *start_ms,
                 end_ms: *end_ms,
@@ -252,6 +266,7 @@ impl LocatedUnit {
             Location::BBox { top, left, bottom, right } => LocatedUnit::Bbox {
                 source_index,
                 score,
+                coverage,
                 text: text.to_string(),
                 top: *top,
                 left: *left,
@@ -261,6 +276,7 @@ impl LocatedUnit {
             Location::Cell { sheet, row, col, end_row, end_col } => LocatedUnit::Cell {
                 source_index,
                 score,
+                coverage,
                 text: text.to_string(),
                 sheet: sheet.clone(),
                 row: *row,
@@ -271,12 +287,14 @@ impl LocatedUnit {
             Location::Selector(s) => LocatedUnit::Selector {
                 source_index,
                 score,
+                coverage,
                 text: text.to_string(),
                 selector: s.clone(),
             },
             Location::Offset { start, end } => LocatedUnit::Offset {
                 source_index,
                 score,
+                coverage,
                 text: text.to_string(),
                 offset_start: *start,
                 offset_end: *end,
@@ -301,10 +319,15 @@ fn estimate_bbox(location: &Location, total: usize, aln: &Alignment) -> Option<(
     Some((top, vl.round() as i32, bottom, vr.round() as i32))
 }
 
+/// Minimum value coverage for precise sub-block estimation: the fraction of the
+/// value's normalized length that must align inside a unit before we trust the
+/// character-proportional estimate. Tolerates light LLM rewrites.
+const VALUE_COVERAGE_THRESHOLD: f64 = 0.8;
+
 /// Locate one `{context, value}` against pre-normalized units.
 ///
 /// - With `precise` and a `value`: return the value's precise bbox
-///   (character-proportional estimate inside the single unit that fully
+///   (character-proportional estimate inside the single unit that largely
 ///   contains it); if the value spans units, fall back to block-level.
 /// - Otherwise: return every unit whose span overlaps the matched context
 ///   region (block-level bboxes).
@@ -321,10 +344,14 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str, precise: bool) ->
     }
     let start = aln.a_start() as usize;
     let end = aln.a_end() as usize;
+    // Context coverage (fraction of the context matched in the full document),
+    // rounded for a clean JSON value; used as the confidence for block-level results.
+    let ctx_coverage = (aln.score as f64 / q.len().max(1) as f64 * 1000.0).round() / 1000.0;
 
     // With precise estimation enabled and a value: prefer returning the value's
-    // precise bbox inside the single unit that fully contains it (context only
-    // disambiguates which unit).
+    // precise bbox inside the single unit that (largely) contains it (context
+    // only disambiguates which unit). A coverage threshold (not exact match)
+    // tolerates light LLM rewrites of the value.
     if precise && !v.is_empty() {
         for nu in &prepared.units {
             if nu.cps.is_empty() || nu.full_start >= nu.full_end {
@@ -332,14 +359,17 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str, precise: bool) ->
             }
             if nu.full_start < end && nu.full_end > start {
                 let val_aln = local_align_unicode(&nu.cps, &v, -2, -2);
-                if (val_aln.score as usize) >= v.len() {
+                let val_coverage = val_aln.score as f64 / v.len().max(1) as f64;
+                if val_coverage >= VALUE_COVERAGE_THRESHOLD {
                     if let Some((top, left, bottom, right)) =
                         estimate_bbox(&nu.unit.location, nu.cps.len(), &val_aln)
                     {
+                        let cov = (val_coverage * 1000.0).round() / 1000.0;
                         let mut lu = LocatedUnit::from_location(
                             &nu.unit.location,
                             nu.unit.source_index,
                             val_aln.score,
+                            cov,
                             &nu.unit.text,
                         );
                         // Replace the block-level bbox with the value's precise bbox.
@@ -368,6 +398,7 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str, precise: bool) ->
                 &nu.unit.location,
                 nu.unit.source_index,
                 aln.score,
+                ctx_coverage,
                 &nu.unit.text,
             ));
         }
