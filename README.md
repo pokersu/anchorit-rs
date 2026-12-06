@@ -572,7 +572,7 @@ resolve::resolve_quote(markdown, spans, quote) // 引用对应哪些 bbox
 
 ```c
 char* ancorit_annotate(const char* markdown, const char* units_json);
-char* ancorit_locate(const char* units_json, const char* context, const char* value);
+char* ancorit_locate(const char* units_json, const char* context, const char* value, uint8_t precise);
 char* ancorit_locate_many(const char* units_json, const char* queries_json);
 void  ancorit_free(char* s);
 ```
@@ -971,9 +971,10 @@ quote 反查回坐标。
 ④ 区间归属：遍历 units，找出 [start, end) 覆盖的所有 unit
    （full_start < end 且 full_end > start），返回它们的块级 Location
 
-⑤ 若 value 非空：在覆盖的 unit 里找 value 完整匹配的那个，对它做字符比例估算，
-   并**用 value 的精确子框替换块级 bbox 返回**（context 只是消歧辅助，value 才是
-   最终目标）；若 value 也跨 unit 无法精确定位，则退化为返回 context 的块级 bbox
+⑤ 若开启精确估算（`precise`）且 value 非空：在覆盖的 unit 里找 value 完整匹配的
+   那个，对它做字符比例估算，并**用 value 的精确子框替换块级 bbox 返回**（context
+   只是消歧辅助，value 才是最终目标）；若 value 也跨 unit 无法精确定位，则退化为
+   返回 context 的块级 bbox。若未开启 `precise`，则**始终返回块级 bbox**
 ```
 
 **为什么 context 对齐到「全文」而不是「单个 unit」**：`value` 很短（如 "USD"、"电话"），
@@ -1032,8 +1033,16 @@ value_right = 52 + 0.1111 × 366 = 93   （宽度约 17px）
 **代码位置**：`estimate_bbox` 约第 280 行，只在 `value` 非空且 unit 是 `BBox` 类型时
 被 `locate_one` 调用；估算结果直接作为返回的 `top/left/bottom/right`（不再是附加字段）。
 
-**返回语义**：传 `value` 时，locate 返回的是 `value` 的精确子框（单个）；不传 `value`
-时，返回 `context` 覆盖的所有块级 bbox（可能多个）。
+**返回语义**（受 `precise` 开关控制）：
+
+| precise | value | 返回 |
+|---|---|---|
+| true | 非空且完整落在某 unit | value 的精确子框（单个） |
+| true | 非空但跨 unit | 退化：context 覆盖的块级 bbox |
+| true | 空 | context 覆盖的块级 bbox |
+| false | 任意 | context 覆盖的块级 bbox（不做估算） |
+
+批量接口（`ancorit_locate_many`）的每个 query 也有独立的 `precise` 字段，默认 false。
 
 ---
 

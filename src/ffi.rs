@@ -303,12 +303,12 @@ fn estimate_bbox(location: &Location, total: usize, aln: &Alignment) -> Option<(
 
 /// Locate one `{context, value}` against pre-normalized units.
 ///
-/// - With a `value`: return the value's precise bbox (character-proportional
-///   estimate inside the single unit that fully contains it); if the value
-///   spans units, fall back to the context's block-level bboxes.
-/// - Without a `value`: return every unit whose span overlaps the matched
-///   context region (block-level bboxes).
-fn locate_one(prepared: &Prepared, context: &str, value: &str) -> Vec<LocatedUnit> {
+/// - With `precise` and a `value`: return the value's precise bbox
+///   (character-proportional estimate inside the single unit that fully
+///   contains it); if the value spans units, fall back to block-level.
+/// - Otherwise: return every unit whose span overlaps the matched context
+///   region (block-level bboxes).
+fn locate_one(prepared: &Prepared, context: &str, value: &str, precise: bool) -> Vec<LocatedUnit> {
     let q = normalize_cps(context);
     let v = normalize_cps(value);
     if q.is_empty() || prepared.full.is_empty() {
@@ -322,9 +322,10 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str) -> Vec<LocatedUni
     let start = aln.a_start() as usize;
     let end = aln.a_end() as usize;
 
-    // With a value: prefer returning the value's precise bbox inside the single
-    // unit that fully contains it (context only disambiguates which unit).
-    if !v.is_empty() {
+    // With precise estimation enabled and a value: prefer returning the value's
+    // precise bbox inside the single unit that fully contains it (context only
+    // disambiguates which unit).
+    if precise && !v.is_empty() {
         for nu in &prepared.units {
             if nu.cps.is_empty() || nu.full_start >= nu.full_end {
                 continue;
@@ -381,6 +382,7 @@ pub extern "C" fn ancorit_locate(
     units_json_ptr: *const c_char,
     context_ptr: *const c_char,
     value_ptr: *const c_char,
+    precise: u8,
 ) -> *mut c_char {
     let (units_json, context, value) = match (
         unsafe { cstr_to_string(units_json_ptr) },
@@ -399,7 +401,7 @@ pub extern "C" fn ancorit_locate(
     }
 
     let norm = prepare_units(units);
-    json_to_c_string(&locate_one(&norm, &context, &value))
+    json_to_c_string(&locate_one(&norm, &context, &value, precise != 0))
 }
 
 /// Batch locate: `[{"context","value"}]` against generic units (units are
@@ -409,6 +411,8 @@ struct LocateQuery {
     context: String,
     #[serde(default)]
     value: String,
+    #[serde(default)]
+    precise: bool,
 }
 
 #[derive(Serialize)]
@@ -445,7 +449,7 @@ pub extern "C" fn ancorit_locate_many(
         .map(|q| LocateQueryResult {
             context: q.context.clone(),
             value: q.value.clone(),
-            matches: locate_one(&norm, &q.context, &q.value),
+            matches: locate_one(&norm, &q.context, &q.value, q.precise),
         })
         .collect();
 
