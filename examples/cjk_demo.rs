@@ -50,14 +50,14 @@ fn main() {
         {"text":"张三","bbox":{"x":58,"y":72,"width":79,"height":38}},
         {"text":"现居地：广州市 电话：13800138000 年龄：33 QQ：12345678 邮箱：example@example.com","bbox":{"x":52,"y":120,"width":366,"height":45}},
         {"text":"工作经历","bbox":{"x":52,"y":191,"width":66,"height":20}},
-        {"text":"2021/4-至今 Symbio Systems Inc.(HSBC) 工作岗位：Java开发工程师","bbox":{"x":16,"y":225,"width":481,"height":17}},
+        {"text":"2021/4-至今 Symbio Systems Inc.(ACME) 工作岗位：Java开发工程师","bbox":{"x":16,"y":225,"width":481,"height":17}},
         {"text":"法本信息技术股份有限公司 工作描述：","bbox":{"x":16,"y":242,"width":270,"height":31}},
         {"text":"1、负责智能信息处理平台的设计与搭建 2、负责LLM项目研发与落地 3、负责日常疑难杂症的排查及修复","bbox":{"x":16,"y":275,"width":187,"height":44}},
         {"text":"4、参与应用架构设计及性能优化 5、负责项目 GCP 上云","bbox":{"x":16,"y":435,"width":510,"height":51}}
       ]}}
     ]}"#;
 
-    let markdown = "# 张三\n\n现居地：广州市 · 电话：13800138000 · 年龄：33\n邮箱：example@example.com\n\n## 工作经历\n\n### 2021/4-至今 · Symbio Systems Inc.(HSBC) · Java开发工程师\n\n法本信息技术股份有限公司\n\n1. 负责智能信息处理平台的设计与搭建\n2. 负责LLM项目研发与落地\n3. 负责日常疑难杂症的排查及修复\n4. 参与应用架构设计及性能优化\n5. 负责项目 GCP 上云\n";
+    let markdown = "# 张三\n\n现居地：广州市 · 电话：13800138000 · 年龄：33\n邮箱：example@example.com\n\n## 工作经历\n\n### 2021/4-至今 · Symbio Systems Inc.(ACME) · Java开发工程师\n\n法本信息技术股份有限公司\n\n1. 负责智能信息处理平台的设计与搭建\n2. 负责LLM项目研发与落地\n3. 负责日常疑难杂症的排查及修复\n4. 参与应用架构设计及性能优化\n5. 负责项目 GCP 上云\n";
 
     let units = paddleocr_to_units(ocr);
     println!("=== PaddleOCR blocks: {} ===\n", units.len());

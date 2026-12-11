@@ -1,0 +1,1727 @@
+{
+  "total": 200,
+  "extractions": [
+    {
+      "field": "date_001",
+      "value": "25 February 2026",
+      "context": "25 February 2026 ACME Holdings plc 2025 results",
+      "expected": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "field": "year_002",
+      "value": "2026",
+      "context": "25 February 2026 ACME Holdings plc 2025 results",
+      "expected": [
+        3
+      ]
+    },
+    {
+      "field": "acro_003",
+      "value": "ACME",
+      "context": "25 February 2026 ACME Holdings plc 2025 results",
+      "expected": [
+        4
+      ]
+    },
+    {
+      "field": "phrase_004",
+      "value": "ACME Holdings plc",
+      "context": "25 February 2026 ACME Holdings plc 2025 results",
+      "expected": [
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "field": "year_005",
+      "value": "2025",
+      "context": "25 February 2026 ACME Holdings plc 2025 results",
+      "expected": [
+        7
+      ]
+    },
+    {
+      "field": "phrase_006",
+      "value": "Georges Elhedery",
+      "context": "Georges Elhedery, Group CEO, said:",
+      "expected": [
+        9,
+        10
+      ]
+    },
+    {
+      "field": "phrase_007",
+      "value": "Group CEO",
+      "context": "Georges Elhedery, Group CEO, said:",
+      "expected": [
+        11,
+        12
+      ]
+    },
+    {
+      "field": "acro_008",
+      "value": "CEO",
+      "context": "Group CEO, said:",
+      "expected": [
+        12
+      ]
+    },
+    {
+      "field": "year_009",
+      "value": "2025",
+      "context": "\"2025 was a year of decisive action and swift execution, which is reflected in our strong performance. Each of our four businesses performed well and we have strong momentum across the bank. That is why we are raising our ambition and targeting a 17% RoTE or better, excluding notable items, in each year from 2026 to 2028. We are also targeting year-on-year revenue growth over the same period on the same basis, rising to 5% in 2028. We are becoming a simple, more agile, focused bank, one that moves with the speed our customers need to navigate the modern world. We are delivering growth, investing for growth and we are executing our strategy with discipline and precision. That gives us confidence in our ability to continue delivering for our shareholders.\"",
+      "expected": [
+        14
+      ]
+    },
+    {
+      "field": "pct_010",
+      "value": "17%",
+      "context": "a 17% RoTE",
+      "expected": [
+        57
+      ]
+    },
+    {
+      "field": "acro_011",
+      "value": "RoTE",
+      "context": "\"2025 was a year of decisive action and swift execution, which is reflected in our strong performance. Each of our four businesses performed well and we have strong momentum across the bank. That is why we are raising our ambition and targeting a 17% RoTE or better, excluding notable items, in each year from 2026 to 2028. We are also targeting year-on-year revenue growth over the same period on the same basis, rising to 5% in 2028. We are becoming a simple, more agile, focused bank, one that moves with the speed our customers need to navigate the modern world. We are delivering growth, investing for growth and we are executing our strategy with discipline and precision. That gives us confidence in our ability to continue delivering for our shareholders.\"",
+      "expected": [
+        58
+      ]
+    },
+    {
+      "field": "phrase_012",
+      "value": "notable items",
+      "context": "\"2025 was a year of decisive action and swift execution, which is reflected in our strong performance. Each of our four businesses performed well and we have strong momentum across the bank. That is why we are raising our ambition and targeting a 17% RoTE or better, excluding notable items, in each year from 2026 to 2028. We are also targeting year-on-year revenue growth over the same period on the same basis, rising to 5% in 2028. We are becoming a simple, more agile, focused bank, one that moves with the speed our customers need to navigate the modern world. We are delivering growth, investing for growth and we are executing our strategy with discipline and precision. That gives us confidence in our ability to continue delivering for our shareholders.\"",
+      "expected": [
+        62,
+        63
+      ]
+    },
+    {
+      "field": "year_013",
+      "value": "2026",
+      "context": "\"2025 was a year of decisive action and swift execution, which is reflected in our strong performance. Each of our four businesses performed well and we have strong momentum across the bank. That is why we are raising our ambition and targeting a 17% RoTE or better, excluding notable items, in each year from 2026 to 2028. We are also targeting year-on-year revenue growth over the same period on the same basis, rising to 5% in 2028. We are becoming a simple, more agile, focused bank, one that moves with the speed our customers need to navigate the modern world. We are delivering growth, investing for growth and we are executing our strategy with discipline and precision. That gives us confidence in our ability to continue delivering for our shareholders.\"",
+      "expected": [
+        68
+      ]
+    },
+    {
+      "field": "phrase_014",
+      "value": "revenue growth",
+      "context": "\"2025 was a year of decisive action and swift execution, which is reflected in our strong performance. Each of our four businesses performed well and we have strong momentum across the bank. That is why we are raising our ambition and targeting a 17% RoTE or better, excluding notable items, in each year from 2026 to 2028. We are also targeting year-on-year revenue growth over the same period on the same basis, rising to 5% in 2028. We are becoming a simple, more agile, focused bank, one that moves with the speed our customers need to navigate the modern world. We are delivering growth, investing for growth and we are executing our strategy with discipline and precision. That gives us confidence in our ability to continue delivering for our shareholders.\"",
+      "expected": [
+        76,
+        77
+      ]
+    },
+    {
+      "field": "pct_015",
+      "value": "5%",
+      "context": "to 5% in",
+      "expected": [
+        88
+      ]
+    },
+    {
+      "field": "year_016",
+      "value": "2025",
+      "context": "2025 financial performance (vs 2024)",
+      "expected": [
+        144
+      ]
+    },
+    {
+      "field": "year_017",
+      "value": "2024",
+      "context": "2025 financial performance (vs 2024)",
+      "expected": [
+        148
+      ]
+    },
+    {
+      "field": "phrase_018",
+      "value": "profit before tax",
+      "context": "- Reported profit before tax decreased by $2.4bn to $29.9bn, mainly due to a $4.9bn year-on-year net adverse impact from notable items. Profit after tax decreased by $1.9bn to $23.1bn.",
+      "expected": [
+        151,
+        152,
+        153
+      ]
+    },
+    {
+      "field": "amt_019",
+      "value": "$2.4bn",
+      "context": "- Reported profit before tax decreased by $2.4bn to $29.9bn, mainly due to a $4.9bn year-on-year net adverse impact from notable items. Profit after tax decreased by $1.9bn to $23.1bn.",
+      "expected": [
+        156
+      ]
+    },
+    {
+      "field": "amt_020",
+      "value": "$29.9bn",
+      "context": "- Reported profit before tax decreased by $2.4bn to $29.9bn, mainly due to a $4.9bn year-on-year net adverse impact from notable items. Profit after tax decreased by $1.9bn to $23.1bn.",
+      "expected": [
+        158
+      ]
+    },
+    {
+      "field": "amt_021",
+      "value": "$4.9bn",
+      "context": "- Reported profit before tax decreased by $2.4bn to $29.9bn, mainly due to a $4.9bn year-on-year net adverse impact from notable items. Profit after tax decreased by $1.9bn to $23.1bn.",
+      "expected": [
+        163
+      ]
+    },
+    {
+      "field": "phrase_022",
+      "value": "net adverse impact",
+      "context": "- Reported profit before tax decreased by $2.4bn to $29.9bn, mainly due to a $4.9bn year-on-year net adverse impact from notable items. Profit after tax decreased by $1.9bn to $23.1bn.",
+      "expected": [
+        165,
+        166,
+        167
+      ]
+    },
+    {
+      "field": "phrase_023",
+      "value": "notable items",
+      "context": "- Reported profit before tax decreased by $2.4bn to $29.9bn, mainly due to a $4.9bn year-on-year net adverse impact from notable items. Profit after tax decreased by $1.9bn to $23.1bn.",
+      "expected": [
+        169,
+        170
+      ]
+    },
+    {
+      "field": "amt_024",
+      "value": "$1.9bn",
+      "context": "- Reported profit before tax decreased by $2.4bn to $29.9bn, mainly due to a $4.9bn year-on-year net adverse impact from notable items. Profit after tax decreased by $1.9bn to $23.1bn.",
+      "expected": [
+        176
+      ]
+    },
+    {
+      "field": "amt_025",
+      "value": "$23.1bn",
+      "context": "- Reported profit before tax decreased by $2.4bn to $29.9bn, mainly due to a $4.9bn year-on-year net adverse impact from notable items. Profit after tax decreased by $1.9bn to $23.1bn.",
+      "expected": [
+        178
+      ]
+    },
+    {
+      "field": "year_026",
+      "value": "2025",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        181
+      ]
+    },
+    {
+      "field": "phrase_027",
+      "value": "dilution and impairment losses",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        185,
+        186,
+        187,
+        188
+      ]
+    },
+    {
+      "field": "amt_028",
+      "value": "$2.1bn",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        190
+      ]
+    },
+    {
+      "field": "phrase_029",
+      "value": "Bank of Communications",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        195,
+        196,
+        197
+      ]
+    },
+    {
+      "field": "acro_030",
+      "value": "BoCom",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        200
+      ]
+    },
+    {
+      "field": "phrase_031",
+      "value": "reserve recycling losses",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        201,
+        202,
+        203
+      ]
+    },
+    {
+      "field": "amt_032",
+      "value": "$1.5bn",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        205
+      ]
+    },
+    {
+      "field": "phrase_033",
+      "value": "legal provisions",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        223,
+        224
+      ]
+    },
+    {
+      "field": "phrase_034",
+      "value": "organisational simplification",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        236,
+        237
+      ]
+    },
+    {
+      "field": "amt_035",
+      "value": "$1.0bn",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        239
+      ]
+    },
+    {
+      "field": "year_036",
+      "value": "2024",
+      "context": "- In 2025, notable items included dilution and impairment losses of $2.1bn related to our associate Bank of Communications Co., Limited ('BoCom'), reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans, legal provisions of $1.4bn and restructuring and other related costs associated with our organisational simplification of $1.0bn. In 2024, notable items included net losses relating to our disposals in Canada and Argentina of $1.4bn.",
+      "expected": [
+        241
+      ]
+    },
+    {
+      "field": "phrase_037",
+      "value": "profit before tax",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        260,
+        261,
+        262
+      ]
+    },
+    {
+      "field": "phrase_038",
+      "value": "notable items",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        264,
+        265
+      ]
+    },
+    {
+      "field": "amt_039",
+      "value": "$2.4bn",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        268
+      ]
+    },
+    {
+      "field": "amt_040",
+      "value": "$36.6bn",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        270
+      ]
+    },
+    {
+      "field": "phrase_041",
+      "value": "International Wealth and Premier Banking",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        279,
+        280,
+        281,
+        282,
+        283
+      ]
+    },
+    {
+      "field": "phrase_042",
+      "value": "Premier Banking",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        282,
+        283
+      ]
+    },
+    {
+      "field": "acro_043",
+      "value": "IWPB",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        284
+      ]
+    },
+    {
+      "field": "phrase_044",
+      "value": "Wholesale Transaction Banking",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        291,
+        292,
+        293
+      ]
+    },
+    {
+      "field": "phrase_045",
+      "value": "Corporate and Institutional Banking",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        296,
+        297,
+        298,
+        299
+      ]
+    },
+    {
+      "field": "acro_046",
+      "value": "CIB",
+      "context": "Banking ('CIB') business.",
+      "expected": [
+        300
+      ]
+    },
+    {
+      "field": "phrase_047",
+      "value": "expected credit losses",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        310,
+        311,
+        312
+      ]
+    },
+    {
+      "field": "phrase_048",
+      "value": "credit impairment charges",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        315,
+        316,
+        317
+      ]
+    },
+    {
+      "field": "acro_049",
+      "value": "ECL",
+      "context": "charges ('ECL') and",
+      "expected": [
+        318
+      ]
+    },
+    {
+      "field": "phrase_050",
+      "value": "operating expenses",
+      "context": "- Constant currency profit before tax excluding notable items increased by $2.4bn to $36.6bn, from a strong performance in Wealth in our International Wealth and Premier Banking ('IWPB') and Hong Kong businesses, and from Wholesale Transaction Banking in our Corporate and Institutional Banking ('CIB') business. This was partly offset by a rise in expected credit losses and other credit impairment charges ('ECL') and an increase in operating expenses due to planned investment and inflation.",
+      "expected": [
+        323,
+        324
+      ]
+    },
+    {
+      "field": "pct_051",
+      "value": "13.3%",
+      "context": "was 13.3%, compared",
+      "expected": [
+        336
+      ]
+    },
+    {
+      "field": "pct_052",
+      "value": "14.6%",
+      "context": "with 14.6% in",
+      "expected": [
+        339
+      ]
+    },
+    {
+      "field": "phrase_053",
+      "value": "notable items",
+      "context": "- RoTE in 2025 was 13.3%, compared with 14.6% in 2024. Excluding notable items, RoTE in 2025 was 17.2%, a rise of 1.6 percentage points compared with 2024.",
+      "expected": [
+        343,
+        344
+      ]
+    },
+    {
+      "field": "pct_054",
+      "value": "17.2%",
+      "context": "was 17.2%, a",
+      "expected": [
+        349
+      ]
+    },
+    {
+      "field": "phrase_055",
+      "value": "percentage points",
+      "context": "- RoTE in 2025 was 13.3%, compared with 14.6% in 2024. Excluding notable items, RoTE in 2025 was 17.2%, a rise of 1.6 percentage points compared with 2024.",
+      "expected": [
+        354,
+        355
+      ]
+    },
+    {
+      "field": "amt_056",
+      "value": "$68.3bn",
+      "context": "- Revenue of $68.3bn increased by $2.4bn or 4% compared with 2024. The increase was primarily due to fee and other income growth in Wealth from Investment Distribution and Insurance, and in Wholesale Transaction Banking, particularly in Foreign Exchange in CIB. This was partly offset by the year-on-year impact of notable items, mainly relating to business disposals and a dilution loss related to BoCom. Constant currency revenue excluding notable items rose by $3.4bn to $71.0bn.",
+      "expected": [
+        362
+      ]
+    },
+    {
+      "field": "amt_057",
+      "value": "$2.4bn",
+      "context": "- Revenue of $68.3bn increased by $2.4bn or 4% compared with 2024. The increase was primarily due to fee and other income growth in Wealth from Investment Distribution and Insurance, and in Wholesale Transaction Banking, particularly in Foreign Exchange in CIB. This was partly offset by the year-on-year impact of notable items, mainly relating to business disposals and a dilution loss related to BoCom. Constant currency revenue excluding notable items rose by $3.4bn to $71.0bn.",
+      "expected": [
+        365
+      ]
+    },
+    {
+      "field": "pct_058",
+      "value": "4%",
+      "context": "or 4% compared",
+      "expected": [
+        367
+      ]
+    },
+    {
+      "field": "year_059",
+      "value": "2024",
+      "context": "- Revenue of $68.3bn increased by $2.4bn or 4% compared with 2024. The increase was primarily due to fee and other income growth in Wealth from Investment Distribution and Insurance, and in Wholesale Transaction Banking, particularly in Foreign Exchange in CIB. This was partly offset by the year-on-year impact of notable items, mainly relating to business disposals and a dilution loss related to BoCom. Constant currency revenue excluding notable items rose by $3.4bn to $71.0bn.",
+      "expected": [
+        370
+      ]
+    },
+    {
+      "field": "phrase_060",
+      "value": "Investment Distribution",
+      "context": "- Revenue of $68.3bn increased by $2.4bn or 4% compared with 2024. The increase was primarily due to fee and other income growth in Wealth from Investment Distribution and Insurance, and in Wholesale Transaction Banking, particularly in Foreign Exchange in CIB. This was partly offset by the year-on-year impact of notable items, mainly relating to business disposals and a dilution loss related to BoCom. Constant currency revenue excluding notable items rose by $3.4bn to $71.0bn.",
+      "expected": [
+        385,
+        386
+      ]
+    },
+    {
+      "field": "phrase_061",
+      "value": "Wholesale Transaction Banking",
+      "context": "- Revenue of $68.3bn increased by $2.4bn or 4% compared with 2024. The increase was primarily due to fee and other income growth in Wealth from Investment Distribution and Insurance, and in Wholesale Transaction Banking, particularly in Foreign Exchange in CIB. This was partly offset by the year-on-year impact of notable items, mainly relating to business disposals and a dilution loss related to BoCom. Constant currency revenue excluding notable items rose by $3.4bn to $71.0bn.",
+      "expected": [
+        391,
+        392,
+        393
+      ]
+    },
+    {
+      "field": "phrase_062",
+      "value": "Foreign Exchange",
+      "context": "- Revenue of $68.3bn increased by $2.4bn or 4% compared with 2024. The increase was primarily due to fee and other income growth in Wealth from Investment Distribution and Insurance, and in Wholesale Transaction Banking, particularly in Foreign Exchange in CIB. This was partly offset by the year-on-year impact of notable items, mainly relating to business disposals and a dilution loss related to BoCom. Constant currency revenue excluding notable items rose by $3.4bn to $71.0bn.",
+      "expected": [
+        396,
+        397
+      ]
+    },
+    {
+      "field": "acro_063",
+      "value": "CIB",
+      "context": "in CIB. This",
+      "expected": [
+        399
+      ]
+    },
+    {
+      "field": "phrase_064",
+      "value": "business disposals",
+      "context": "- Revenue of $68.3bn increased by $2.4bn or 4% compared with 2024. The increase was primarily due to fee and other income growth in Wealth from Investment Distribution and Insurance, and in Wholesale Transaction Banking, particularly in Foreign Exchange in CIB. This was partly offset by the year-on-year impact of notable items, mainly relating to business disposals and a dilution loss related to BoCom. Constant currency revenue excluding notable items rose by $3.4bn to $71.0bn.",
+      "expected": [
+        414,
+        415
+      ]
+    },
+    {
+      "field": "acro_065",
+      "value": "BoCom",
+      "context": "- Revenue of $68.3bn increased by $2.4bn or 4% compared with 2024. The increase was primarily due to fee and other income growth in Wealth from Investment Distribution and Insurance, and in Wholesale Transaction Banking, particularly in Foreign Exchange in CIB. This was partly offset by the year-on-year impact of notable items, mainly relating to business disposals and a dilution loss related to BoCom. Constant currency revenue excluding notable items rose by $3.4bn to $71.0bn.",
+      "expected": [
+        422
+      ]
+    },
+    {
+      "field": "amt_066",
+      "value": "$3.4bn",
+      "context": "- Revenue of $68.3bn increased by $2.4bn or 4% compared with 2024. The increase was primarily due to fee and other income growth in Wealth from Investment Distribution and Insurance, and in Wholesale Transaction Banking, particularly in Foreign Exchange in CIB. This was partly offset by the year-on-year impact of notable items, mainly relating to business disposals and a dilution loss related to BoCom. Constant currency revenue excluding notable items rose by $3.4bn to $71.0bn.",
+      "expected": [
+        431
+      ]
+    },
+    {
+      "field": "amt_067",
+      "value": "$71.0bn",
+      "context": "- Revenue of $68.3bn increased by $2.4bn or 4% compared with 2024. The increase was primarily due to fee and other income growth in Wealth from Investment Distribution and Insurance, and in Wholesale Transaction Banking, particularly in Foreign Exchange in CIB. This was partly offset by the year-on-year impact of notable items, mainly relating to business disposals and a dilution loss related to BoCom. Constant currency revenue excluding notable items rose by $3.4bn to $71.0bn.",
+      "expected": [
+        433
+      ]
+    },
+    {
+      "field": "acro_068",
+      "value": "NII",
+      "context": "income ('NII') of",
+      "expected": [
+        438
+      ]
+    },
+    {
+      "field": "amt_069",
+      "value": "$34.8bn",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        440
+      ]
+    },
+    {
+      "field": "phrase_070",
+      "value": "reinvestment",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        451
+      ]
+    },
+    {
+      "field": "phrase_071",
+      "value": "structural hedge",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        454,
+        455
+      ]
+    },
+    {
+      "field": "phrase_072",
+      "value": "structural hedge at higher yields",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        454,
+        455,
+        456,
+        457,
+        458
+      ]
+    },
+    {
+      "field": "phrase_073",
+      "value": "deposit balance",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        459,
+        460
+      ]
+    },
+    {
+      "field": "acro_074",
+      "value": "NII",
+      "context": "higher NII in",
+      "expected": [
+        464
+      ]
+    },
+    {
+      "field": "phrase_075",
+      "value": "Markets Treasury",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        466,
+        467
+      ]
+    },
+    {
+      "field": "amt_076",
+      "value": "$0.2bn",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        477
+      ]
+    },
+    {
+      "field": "phrase_077",
+      "value": "legacy securities",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        486,
+        487
+      ]
+    },
+    {
+      "field": "amt_078",
+      "value": "$1.6bn",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        498
+      ]
+    },
+    {
+      "field": "phrase_079",
+      "value": "business disposals",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        500,
+        501
+      ]
+    },
+    {
+      "field": "phrase_080",
+      "value": "margin compression",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        507,
+        508
+      ]
+    },
+    {
+      "field": "acro_081",
+      "value": "NII",
+      "context": "in NII of",
+      "expected": [
+        515
+      ]
+    },
+    {
+      "field": "phrase_082",
+      "value": "trading book",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        529,
+        530
+      ]
+    },
+    {
+      "field": "amt_083",
+      "value": "$1.7bn",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        532
+      ]
+    },
+    {
+      "field": "phrase_084",
+      "value": "banking NII",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        537,
+        538
+      ]
+    },
+    {
+      "field": "acro_085",
+      "value": "NII",
+      "context": "('banking NII'), which",
+      "expected": [
+        538
+      ]
+    },
+    {
+      "field": "amt_086",
+      "value": "$0.3bn",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        546
+      ]
+    },
+    {
+      "field": "amt_087",
+      "value": "$44.1bn",
+      "context": "- Net interest income ('NII') of $34.8bn was $2.1bn higher than 2024 reflecting the benefit of the reinvestment of our structural hedge at higher yields, deposit balance growth and higher NII in Markets Treasury. In addition, the increase included the non-recurrence of a $0.2bn loss in 2024 on the early redemption of legacy securities. This was partly offset by the adverse year-on-year impact of $1.6bn from business disposals in Argentina and Canada, and margin compression on our deposits. The growth in NII of $2.1bn also reflected a benefit from lower funding costs associated with the trading book of $1.7bn. Banking net interest income ('banking NII'), which excludes these funding costs, increased by $0.3bn to $44.1bn.",
+      "expected": [
+        548
+      ]
+    },
+    {
+      "field": "acro_088",
+      "value": "NIM",
+      "context": "margin ('NIM') of",
+      "expected": [
+        553
+      ]
+    },
+    {
+      "field": "pct_089",
+      "value": "1.59%",
+      "context": "of 1.59% was",
+      "expected": [
+        555
+      ]
+    },
+    {
+      "field": "bps_090",
+      "value": "3 basis points",
+      "context": "- Net interest margin ('NIM') of 1.59% was 3 basis points ('bps') higher, reflecting the reinvestment of our structural hedge at higher yields.",
+      "expected": [
+        557,
+        558,
+        559
+      ]
+    },
+    {
+      "field": "phrase_091",
+      "value": "basis points",
+      "context": "- Net interest margin ('NIM') of 1.59% was 3 basis points ('bps') higher, reflecting the reinvestment of our structural hedge at higher yields.",
+      "expected": [
+        558,
+        559
+      ]
+    },
+    {
+      "field": "phrase_092",
+      "value": "reinvestment",
+      "context": "- Net interest margin ('NIM') of 1.59% was 3 basis points ('bps') higher, reflecting the reinvestment of our structural hedge at higher yields.",
+      "expected": [
+        564
+      ]
+    },
+    {
+      "field": "phrase_093",
+      "value": "structural hedge",
+      "context": "- Net interest margin ('NIM') of 1.59% was 3 basis points ('bps') higher, reflecting the reinvestment of our structural hedge at higher yields.",
+      "expected": [
+        567,
+        568
+      ]
+    },
+    {
+      "field": "phrase_094",
+      "value": "structural hedge at higher yields",
+      "context": "- Net interest margin ('NIM') of 1.59% was 3 basis points ('bps') higher, reflecting the reinvestment of our structural hedge at higher yields.",
+      "expected": [
+        567,
+        568,
+        569,
+        570,
+        571
+      ]
+    },
+    {
+      "field": "amt_095",
+      "value": "$3.9bn",
+      "context": "- ECL were $3.9bn, an increase of $0.4bn compared with 2024, including charges in both periods related to the commercial real estate ('CRE') sectors in Hong Kong and mainland China. In 2025, the charge in this sector in Hong Kong of $0.7bn (2024: $0.1bn) reflected higher allowances for new defaulted exposures, the impact of an over-supply of non-residential properties that has put continued downward pressure on rental and capital values, and updates to our models used for ECL calculations. The 2025 charge in the mainland China CRE sector was $0.2bn (2024: $0.4bn). ECL were 39 bps of average gross loans, including loans and advances classified as held for sale.",
+      "expected": [
+        575
+      ]
+    },
+    {
+      "field": "phrase_096",
+      "value": "commercial real estate",
+      "context": "- ECL were $3.9bn, an increase of $0.4bn compared with 2024, including charges in both periods related to the commercial real estate ('CRE') sectors in Hong Kong and mainland China. In 2025, the charge in this sector in Hong Kong of $0.7bn (2024: $0.1bn) reflected higher allowances for new defaulted exposures, the impact of an over-supply of non-residential properties that has put continued downward pressure on rental and capital values, and updates to our models used for ECL calculations. The 2025 charge in the mainland China CRE sector was $0.2bn (2024: $0.4bn). ECL were 39 bps of average gross loans, including loans and advances classified as held for sale.",
+      "expected": [
+        591,
+        592,
+        593
+      ]
+    },
+    {
+      "field": "acro_097",
+      "value": "CRE",
+      "context": "estate ('CRE') sectors",
+      "expected": [
+        594
+      ]
+    },
+    {
+      "field": "amt_098",
+      "value": "$0.7bn",
+      "context": "- ECL were $3.9bn, an increase of $0.4bn compared with 2024, including charges in both periods related to the commercial real estate ('CRE') sectors in Hong Kong and mainland China. In 2025, the charge in this sector in Hong Kong of $0.7bn (2024: $0.1bn) reflected higher allowances for new defaulted exposures, the impact of an over-supply of non-residential properties that has put continued downward pressure on rental and capital values, and updates to our models used for ECL calculations. The 2025 charge in the mainland China CRE sector was $0.2bn (2024: $0.4bn). ECL were 39 bps of average gross loans, including loans and advances classified as held for sale.",
+      "expected": [
+        613
+      ]
+    },
+    {
+      "field": "amt_099",
+      "value": "$0.1bn",
+      "context": "- ECL were $3.9bn, an increase of $0.4bn compared with 2024, including charges in both periods related to the commercial real estate ('CRE') sectors in Hong Kong and mainland China. In 2025, the charge in this sector in Hong Kong of $0.7bn (2024: $0.1bn) reflected higher allowances for new defaulted exposures, the impact of an over-supply of non-residential properties that has put continued downward pressure on rental and capital values, and updates to our models used for ECL calculations. The 2025 charge in the mainland China CRE sector was $0.2bn (2024: $0.4bn). ECL were 39 bps of average gross loans, including loans and advances classified as held for sale.",
+      "expected": [
+        615
+      ]
+    },
+    {
+      "field": "phrase_100",
+      "value": "defaulted exposures",
+      "context": "- ECL were $3.9bn, an increase of $0.4bn compared with 2024, including charges in both periods related to the commercial real estate ('CRE') sectors in Hong Kong and mainland China. In 2025, the charge in this sector in Hong Kong of $0.7bn (2024: $0.1bn) reflected higher allowances for new defaulted exposures, the impact of an over-supply of non-residential properties that has put continued downward pressure on rental and capital values, and updates to our models used for ECL calculations. The 2025 charge in the mainland China CRE sector was $0.2bn (2024: $0.4bn). ECL were 39 bps of average gross loans, including loans and advances classified as held for sale.",
+      "expected": [
+        621,
+        622
+      ]
+    },
+    {
+      "field": "phrase_101",
+      "value": "non-residential properties",
+      "context": "- ECL were $3.9bn, an increase of $0.4bn compared with 2024, including charges in both periods related to the commercial real estate ('CRE') sectors in Hong Kong and mainland China. In 2025, the charge in this sector in Hong Kong of $0.7bn (2024: $0.1bn) reflected higher allowances for new defaulted exposures, the impact of an over-supply of non-residential properties that has put continued downward pressure on rental and capital values, and updates to our models used for ECL calculations. The 2025 charge in the mainland China CRE sector was $0.2bn (2024: $0.4bn). ECL were 39 bps of average gross loans, including loans and advances classified as held for sale.",
+      "expected": [
+        629,
+        630
+      ]
+    },
+    {
+      "field": "acro_102",
+      "value": "ECL",
+      "context": "for ECL calculations.",
+      "expected": [
+        649
+      ]
+    },
+    {
+      "field": "acro_103",
+      "value": "CRE",
+      "context": "China CRE sector",
+      "expected": [
+        658
+      ]
+    },
+    {
+      "field": "amt_104",
+      "value": "$0.2bn",
+      "context": "- ECL were $3.9bn, an increase of $0.4bn compared with 2024, including charges in both periods related to the commercial real estate ('CRE') sectors in Hong Kong and mainland China. In 2025, the charge in this sector in Hong Kong of $0.7bn (2024: $0.1bn) reflected higher allowances for new defaulted exposures, the impact of an over-supply of non-residential properties that has put continued downward pressure on rental and capital values, and updates to our models used for ECL calculations. The 2025 charge in the mainland China CRE sector was $0.2bn (2024: $0.4bn). ECL were 39 bps of average gross loans, including loans and advances classified as held for sale.",
+      "expected": [
+        661
+      ]
+    },
+    {
+      "field": "acro_105",
+      "value": "ECL",
+      "context": "$0.4bn). ECL were",
+      "expected": [
+        664
+      ]
+    },
+    {
+      "field": "bps_106",
+      "value": "39 bps",
+      "context": "- ECL were $3.9bn, an increase of $0.4bn compared with 2024, including charges in both periods related to the commercial real estate ('CRE') sectors in Hong Kong and mainland China. In 2025, the charge in this sector in Hong Kong of $0.7bn (2024: $0.1bn) reflected higher allowances for new defaulted exposures, the impact of an over-supply of non-residential properties that has put continued downward pressure on rental and capital values, and updates to our models used for ECL calculations. The 2025 charge in the mainland China CRE sector was $0.2bn (2024: $0.4bn). ECL were 39 bps of average gross loans, including loans and advances classified as held for sale.",
+      "expected": [
+        666,
+        667
+      ]
+    },
+    {
+      "field": "phrase_107",
+      "value": "average gross loans",
+      "context": "- ECL were $3.9bn, an increase of $0.4bn compared with 2024, including charges in both periods related to the commercial real estate ('CRE') sectors in Hong Kong and mainland China. In 2025, the charge in this sector in Hong Kong of $0.7bn (2024: $0.1bn) reflected higher allowances for new defaulted exposures, the impact of an over-supply of non-residential properties that has put continued downward pressure on rental and capital values, and updates to our models used for ECL calculations. The 2025 charge in the mainland China CRE sector was $0.2bn (2024: $0.4bn). ECL were 39 bps of average gross loans, including loans and advances classified as held for sale.",
+      "expected": [
+        669,
+        670,
+        671
+      ]
+    },
+    {
+      "field": "phrase_108",
+      "value": "held for sale",
+      "context": "- ECL were $3.9bn, an increase of $0.4bn compared with 2024, including charges in both periods related to the commercial real estate ('CRE') sectors in Hong Kong and mainland China. In 2025, the charge in this sector in Hong Kong of $0.7bn (2024: $0.1bn) reflected higher allowances for new defaulted exposures, the impact of an over-supply of non-residential properties that has put continued downward pressure on rental and capital values, and updates to our models used for ECL calculations. The 2025 charge in the mainland China CRE sector was $0.2bn (2024: $0.4bn). ECL were 39 bps of average gross loans, including loans and advances classified as held for sale.",
+      "expected": [
+        678,
+        679,
+        680
+      ]
+    },
+    {
+      "field": "amt_109",
+      "value": "$3.4bn",
+      "context": "- Operating expenses increased by $3.4bn or 10% to $36.4bn. The increase primarily reflected notable items in 2025 of $3.0bn, including legal provisions of $1.4bn, restructuring and other related costs associated with our organisational simplification of $1.0bn, and $0.5bn related to disposals, wind-downs, acquisitions and related costs.",
+      "expected": [
+        686
+      ]
+    },
+    {
+      "field": "pct_110",
+      "value": "10%",
+      "context": "or 10% to",
+      "expected": [
+        688
+      ]
+    },
+    {
+      "field": "amt_111",
+      "value": "$36.4bn",
+      "context": "- Operating expenses increased by $3.4bn or 10% to $36.4bn. The increase primarily reflected notable items in 2025 of $3.0bn, including legal provisions of $1.4bn, restructuring and other related costs associated with our organisational simplification of $1.0bn, and $0.5bn related to disposals, wind-downs, acquisitions and related costs.",
+      "expected": [
+        690
+      ]
+    },
+    {
+      "field": "phrase_112",
+      "value": "notable items",
+      "context": "- Operating expenses increased by $3.4bn or 10% to $36.4bn. The increase primarily reflected notable items in 2025 of $3.0bn, including legal provisions of $1.4bn, restructuring and other related costs associated with our organisational simplification of $1.0bn, and $0.5bn related to disposals, wind-downs, acquisitions and related costs.",
+      "expected": [
+        695,
+        696
+      ]
+    },
+    {
+      "field": "year_113",
+      "value": "2025",
+      "context": "- Operating expenses increased by $3.4bn or 10% to $36.4bn. The increase primarily reflected notable items in 2025 of $3.0bn, including legal provisions of $1.4bn, restructuring and other related costs associated with our organisational simplification of $1.0bn, and $0.5bn related to disposals, wind-downs, acquisitions and related costs.",
+      "expected": [
+        698
+      ]
+    },
+    {
+      "field": "amt_114",
+      "value": "$3.0bn",
+      "context": "- Operating expenses increased by $3.4bn or 10% to $36.4bn. The increase primarily reflected notable items in 2025 of $3.0bn, including legal provisions of $1.4bn, restructuring and other related costs associated with our organisational simplification of $1.0bn, and $0.5bn related to disposals, wind-downs, acquisitions and related costs.",
+      "expected": [
+        700
+      ]
+    },
+    {
+      "field": "phrase_115",
+      "value": "legal provisions",
+      "context": "- Operating expenses increased by $3.4bn or 10% to $36.4bn. The increase primarily reflected notable items in 2025 of $3.0bn, including legal provisions of $1.4bn, restructuring and other related costs associated with our organisational simplification of $1.0bn, and $0.5bn related to disposals, wind-downs, acquisitions and related costs.",
+      "expected": [
+        702,
+        703
+      ]
+    },
+    {
+      "field": "amt_116",
+      "value": "$1.4bn",
+      "context": "- Operating expenses increased by $3.4bn or 10% to $36.4bn. The increase primarily reflected notable items in 2025 of $3.0bn, including legal provisions of $1.4bn, restructuring and other related costs associated with our organisational simplification of $1.0bn, and $0.5bn related to disposals, wind-downs, acquisitions and related costs.",
+      "expected": [
+        705
+      ]
+    },
+    {
+      "field": "phrase_117",
+      "value": "organisational simplification",
+      "context": "- Operating expenses increased by $3.4bn or 10% to $36.4bn. The increase primarily reflected notable items in 2025 of $3.0bn, including legal provisions of $1.4bn, restructuring and other related costs associated with our organisational simplification of $1.0bn, and $0.5bn related to disposals, wind-downs, acquisitions and related costs.",
+      "expected": [
+        714,
+        715
+      ]
+    },
+    {
+      "field": "amt_118",
+      "value": "$1.0bn",
+      "context": "- Operating expenses increased by $3.4bn or 10% to $36.4bn. The increase primarily reflected notable items in 2025 of $3.0bn, including legal provisions of $1.4bn, restructuring and other related costs associated with our organisational simplification of $1.0bn, and $0.5bn related to disposals, wind-downs, acquisitions and related costs.",
+      "expected": [
+        717
+      ]
+    },
+    {
+      "field": "amt_119",
+      "value": "$0.5bn",
+      "context": "- Operating expenses increased by $3.4bn or 10% to $36.4bn. The increase primarily reflected notable items in 2025 of $3.0bn, including legal provisions of $1.4bn, restructuring and other related costs associated with our organisational simplification of $1.0bn, and $0.5bn related to disposals, wind-downs, acquisitions and related costs.",
+      "expected": [
+        719
+      ]
+    },
+    {
+      "field": "phrase_120",
+      "value": "business disposals",
+      "context": "- Cost growth also reflected planned spend and investment in technology, higher performance-related pay and the impacts of inflation, partly offset by reductions related to our business disposals and the benefits of our organisational simplification.",
+      "expected": [
+        754,
+        755
+      ]
+    },
+    {
+      "field": "phrase_121",
+      "value": "organisational simplification",
+      "context": "- Cost growth also reflected planned spend and investment in technology, higher performance-related pay and the impacts of inflation, partly offset by reductions related to our business disposals and the benefits of our organisational simplification.",
+      "expected": [
+        761,
+        762
+      ]
+    },
+    {
+      "field": "phrase_122",
+      "value": "operating expenses",
+      "context": "- Target basis operating expenses rose by 3%, in line with our cost growth target. This increase primarily reflected higher planned spend and investment in technology, higher performance-related pay and the impact of inflation, partly offset by the benefits of our organisational simplification.",
+      "expected": [
+        766,
+        767
+      ]
+    },
+    {
+      "field": "pct_123",
+      "value": "3%",
+      "context": "by 3%, in",
+      "expected": [
+        770
+      ]
+    },
+    {
+      "field": "phrase_124",
+      "value": "cost growth target",
+      "context": "- Target basis operating expenses rose by 3%, in line with our cost growth target. This increase primarily reflected higher planned spend and investment in technology, higher performance-related pay and the impact of inflation, partly offset by the benefits of our organisational simplification.",
+      "expected": [
+        775,
+        776,
+        777
+      ]
+    },
+    {
+      "field": "phrase_125",
+      "value": "organisational simplification",
+      "context": "- Target basis operating expenses rose by 3%, in line with our cost growth target. This increase primarily reflected higher planned spend and investment in technology, higher performance-related pay and the impact of inflation, partly offset by the benefits of our organisational simplification.",
+      "expected": [
+        804,
+        805
+      ]
+    },
+    {
+      "field": "amt_126",
+      "value": "$57.7bn",
+      "context": "- Customer lending balances rose by $57.7bn including favourable foreign currency translation differences. On a constant currency basis, lending balances rose by $17.6bn, mainly in our UK business reflecting growth in mortgage and commercial customer lending.",
+      "expected": [
+        812
+      ]
+    },
+    {
+      "field": "phrase_127",
+      "value": "foreign currency translation",
+      "context": "- Customer lending balances rose by $57.7bn including favourable foreign currency translation differences. On a constant currency basis, lending balances rose by $17.6bn, mainly in our UK business reflecting growth in mortgage and commercial customer lending.",
+      "expected": [
+        815,
+        816,
+        817
+      ]
+    },
+    {
+      "field": "phrase_128",
+      "value": "constant currency",
+      "context": "- Customer lending balances rose by $57.7bn including favourable foreign currency translation differences. On a constant currency basis, lending balances rose by $17.6bn, mainly in our UK business reflecting growth in mortgage and commercial customer lending.",
+      "expected": [
+        821,
+        822
+      ]
+    },
+    {
+      "field": "amt_129",
+      "value": "$17.6bn",
+      "context": "- Customer lending balances rose by $57.7bn including favourable foreign currency translation differences. On a constant currency basis, lending balances rose by $17.6bn, mainly in our UK business reflecting growth in mortgage and commercial customer lending.",
+      "expected": [
+        828
+      ]
+    },
+    {
+      "field": "acro_130",
+      "value": "UK",
+      "context": "our UK business",
+      "expected": [
+        832
+      ]
+    },
+    {
+      "field": "amt_131",
+      "value": "$131.9bn",
+      "context": "- Customer accounts rose by $131.9bn, including favourable foreign currency translation differences. On a constant currency basis, customer accounts increased by $67.6bn with growth in all our businesses, particularly our Hong Kong business segment.",
+      "expected": [
+        847
+      ]
+    },
+    {
+      "field": "phrase_132",
+      "value": "foreign currency translation",
+      "context": "- Customer accounts rose by $131.9bn, including favourable foreign currency translation differences. On a constant currency basis, customer accounts increased by $67.6bn with growth in all our businesses, particularly our Hong Kong business segment.",
+      "expected": [
+        850,
+        851,
+        852
+      ]
+    },
+    {
+      "field": "phrase_133",
+      "value": "constant currency",
+      "context": "- Customer accounts rose by $131.9bn, including favourable foreign currency translation differences. On a constant currency basis, customer accounts increased by $67.6bn with growth in all our businesses, particularly our Hong Kong business segment.",
+      "expected": [
+        856,
+        857
+      ]
+    },
+    {
+      "field": "amt_134",
+      "value": "$67.6bn",
+      "context": "- Customer accounts rose by $131.9bn, including favourable foreign currency translation differences. On a constant currency basis, customer accounts increased by $67.6bn with growth in all our businesses, particularly our Hong Kong business segment.",
+      "expected": [
+        863
+      ]
+    },
+    {
+      "field": "phrase_135",
+      "value": "capital ratio",
+      "context": "- Common equity tier 1 ('CET1') capital ratio remained at 14.9%. This reflected an increase in risk-weighted assets ('RWAs'), which was offset by an increase in CET1 capital through capital generation net of distributions. The increase in RWAs was mainly driven by foreign currency translation differences and asset size movements.",
+      "expected": [
+        882,
+        883
+      ]
+    },
+    {
+      "field": "pct_136",
+      "value": "14.9%",
+      "context": "at 14.9%. This",
+      "expected": [
+        886
+      ]
+    },
+    {
+      "field": "phrase_137",
+      "value": "risk-weighted assets",
+      "context": "- Common equity tier 1 ('CET1') capital ratio remained at 14.9%. This reflected an increase in risk-weighted assets ('RWAs'), which was offset by an increase in CET1 capital through capital generation net of distributions. The increase in RWAs was mainly driven by foreign currency translation differences and asset size movements.",
+      "expected": [
+        892,
+        893
+      ]
+    },
+    {
+      "field": "phrase_138",
+      "value": "foreign currency translation",
+      "context": "- Common equity tier 1 ('CET1') capital ratio remained at 14.9%. This reflected an increase in risk-weighted assets ('RWAs'), which was offset by an increase in CET1 capital through capital generation net of distributions. The increase in RWAs was mainly driven by foreign currency translation differences and asset size movements.",
+      "expected": [
+        918,
+        919,
+        920
+      ]
+    },
+    {
+      "field": "phrase_139",
+      "value": "fourth interim dividend",
+      "context": "- The Board has approved a fourth interim dividend of $0.45 per share, resulting in a total of $0.75 per share in respect of 2025.",
+      "expected": [
+        932,
+        933,
+        934
+      ]
+    },
+    {
+      "field": "year_140",
+      "value": "2025",
+      "context": "- The Board has approved a fourth interim dividend of $0.45 per share, resulting in a total of $0.75 per share in respect of 2025.",
+      "expected": [
+        950
+      ]
+    },
+    {
+      "field": "quarter_141",
+      "value": "4Q24",
+      "context": "4025 financial performance (vs 4Q24)",
+      "expected": [
+        100961
+      ]
+    },
+    {
+      "field": "phrase_142",
+      "value": "profit before tax",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        100964,
+        100965,
+        100966
+      ]
+    },
+    {
+      "field": "amt_143",
+      "value": "$4.5bn",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        100968
+      ]
+    },
+    {
+      "field": "amt_144",
+      "value": "$6.8bn",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        100970
+      ]
+    },
+    {
+      "field": "amt_145",
+      "value": "$3.3bn",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        100975
+      ]
+    },
+    {
+      "field": "phrase_146",
+      "value": "net favourable impact",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        100977,
+        100978,
+        100979
+      ]
+    },
+    {
+      "field": "phrase_147",
+      "value": "notable items",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        100981,
+        100982
+      ]
+    },
+    {
+      "field": "quarter_148",
+      "value": "4Q24",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        101012
+      ]
+    },
+    {
+      "field": "phrase_149",
+      "value": "reserve recycling losses",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        101016,
+        101017,
+        101018
+      ]
+    },
+    {
+      "field": "amt_150",
+      "value": "$1.5bn",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        101020
+      ]
+    },
+    {
+      "field": "quarter_151",
+      "value": "4Q25",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        101039
+      ]
+    },
+    {
+      "field": "phrase_152",
+      "value": "banking NII",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        101046,
+        101047
+      ]
+    },
+    {
+      "field": "acro_153",
+      "value": "NII",
+      "context": "banking NII and",
+      "expected": [
+        101047
+      ]
+    },
+    {
+      "field": "acro_154",
+      "value": "ECL",
+      "context": "lower ECL. Reported",
+      "expected": [
+        101050
+      ]
+    },
+    {
+      "field": "phrase_155",
+      "value": "profit after tax",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        101052,
+        101053,
+        101054
+      ]
+    },
+    {
+      "field": "amt_156",
+      "value": "$4.6bn",
+      "context": "- Reported profit before tax up $4.5bn to $6.8bn. The increase included a $3.3bn year-on-year net favourable impact from notable items, primarily due to the non-recurrence of the recycling of foreign currency losses and other reserves of $5.2bn recognised following the completion of sale of our business in Argentina in 4Q24, partly offset by reserve recycling losses of $1.5bn following the completion of the sale of our French retained portfolio of home and certain other loans in 4Q25. The increase also included growth in banking NII and lower ECL. Reported profit after tax up $4.6bn to $5.2bn.",
+      "expected": [
+        101056
+      ]
+    },
+    {
+      "field": "amt_157",
+      "value": "$16.4bn",
+      "context": "- Revenue of $16.4bn increased by $4.8bn or 42%, including a $3.6bn year-on-year impact from notable items from the disposals mentioned above. The increase in revenue also reflected growth in banking NII, as well as higher fee and other income from Wealth. Constant currency revenue excluding notable items increased by $1.0bn to $17.7bn.",
+      "expected": [
+        101062
+      ]
+    },
+    {
+      "field": "amt_158",
+      "value": "$4.8bn",
+      "context": "- Revenue of $16.4bn increased by $4.8bn or 42%, including a $3.6bn year-on-year impact from notable items from the disposals mentioned above. The increase in revenue also reflected growth in banking NII, as well as higher fee and other income from Wealth. Constant currency revenue excluding notable items increased by $1.0bn to $17.7bn.",
+      "expected": [
+        101065
+      ]
+    },
+    {
+      "field": "pct_159",
+      "value": "42%",
+      "context": "or 42%, including",
+      "expected": [
+        101067
+      ]
+    },
+    {
+      "field": "amt_160",
+      "value": "$3.6bn",
+      "context": "- Revenue of $16.4bn increased by $4.8bn or 42%, including a $3.6bn year-on-year impact from notable items from the disposals mentioned above. The increase in revenue also reflected growth in banking NII, as well as higher fee and other income from Wealth. Constant currency revenue excluding notable items increased by $1.0bn to $17.7bn.",
+      "expected": [
+        101070
+      ]
+    },
+    {
+      "field": "phrase_161",
+      "value": "banking NII",
+      "context": "- Revenue of $16.4bn increased by $4.8bn or 42%, including a $3.6bn year-on-year impact from notable items from the disposals mentioned above. The increase in revenue also reflected growth in banking NII, as well as higher fee and other income from Wealth. Constant currency revenue excluding notable items increased by $1.0bn to $17.7bn.",
+      "expected": [
+        101089,
+        101090
+      ]
+    },
+    {
+      "field": "acro_162",
+      "value": "NII",
+      "context": "banking NII, as",
+      "expected": [
+        101090
+      ]
+    },
+    {
+      "field": "amt_163",
+      "value": "$1.0bn",
+      "context": "- Revenue of $16.4bn increased by $4.8bn or 42%, including a $3.6bn year-on-year impact from notable items from the disposals mentioned above. The increase in revenue also reflected growth in banking NII, as well as higher fee and other income from Wealth. Constant currency revenue excluding notable items increased by $1.0bn to $17.7bn.",
+      "expected": [
+        101109
+      ]
+    },
+    {
+      "field": "amt_164",
+      "value": "$17.7bn",
+      "context": "- Revenue of $16.4bn increased by $4.8bn or 42%, including a $3.6bn year-on-year impact from notable items from the disposals mentioned above. The increase in revenue also reflected growth in banking NII, as well as higher fee and other income from Wealth. Constant currency revenue excluding notable items increased by $1.0bn to $17.7bn.",
+      "expected": [
+        101111
+      ]
+    },
+    {
+      "field": "acro_165",
+      "value": "ECL",
+      "context": "- ECL down",
+      "expected": [
+        101113
+      ]
+    },
+    {
+      "field": "amt_166",
+      "value": "$0.5bn",
+      "context": "- ECL down $0.5bn to $0.9bn, primarily reflecting lower ECL on wholesale exposures, in particular as 4Q24 included stage 3 charges relating to the CRE sector in mainland China of $0.2bn and a charge in CIB relating to a single UK corporate exposure.",
+      "expected": [
+        101115
+      ]
+    },
+    {
+      "field": "amt_167",
+      "value": "$0.9bn",
+      "context": "- ECL down $0.5bn to $0.9bn, primarily reflecting lower ECL on wholesale exposures, in particular as 4Q24 included stage 3 charges relating to the CRE sector in mainland China of $0.2bn and a charge in CIB relating to a single UK corporate exposure.",
+      "expected": [
+        101117
+      ]
+    },
+    {
+      "field": "acro_168",
+      "value": "ECL",
+      "context": "lower ECL on",
+      "expected": [
+        101121
+      ]
+    },
+    {
+      "field": "quarter_169",
+      "value": "4Q24",
+      "context": "- ECL down $0.5bn to $0.9bn, primarily reflecting lower ECL on wholesale exposures, in particular as 4Q24 included stage 3 charges relating to the CRE sector in mainland China of $0.2bn and a charge in CIB relating to a single UK corporate exposure.",
+      "expected": [
+        101128
+      ]
+    },
+    {
+      "field": "acro_170",
+      "value": "CRE",
+      "context": "the CRE sector",
+      "expected": [
+        101136
+      ]
+    },
+    {
+      "field": "amt_171",
+      "value": "$0.2bn",
+      "context": "- ECL down $0.5bn to $0.9bn, primarily reflecting lower ECL on wholesale exposures, in particular as 4Q24 included stage 3 charges relating to the CRE sector in mainland China of $0.2bn and a charge in CIB relating to a single UK corporate exposure.",
+      "expected": [
+        101142
+      ]
+    },
+    {
+      "field": "acro_172",
+      "value": "CIB",
+      "context": "in CIB relating",
+      "expected": [
+        101147
+      ]
+    },
+    {
+      "field": "acro_173",
+      "value": "UK",
+      "context": "single UK corporate",
+      "expected": [
+        101152
+      ]
+    },
+    {
+      "field": "amt_174",
+      "value": "$0.7bn",
+      "context": "- Operating expenses increased by $0.7bn or 8% to $9.3bn. The increase reflected notable items, including an increase in restructuring and other related costs associated with our organisation simplification of $0.2bn. The increase also reflected higher planned spend and investment in technology, higher performance-related pay and the impact of inflation, partly offset by the benefits of our organisational simplification.",
+      "expected": [
+        101160
+      ]
+    },
+    {
+      "field": "pct_175",
+      "value": "8%",
+      "context": "or 8% to",
+      "expected": [
+        101162
+      ]
+    },
+    {
+      "field": "amt_176",
+      "value": "$9.3bn",
+      "context": "- Operating expenses increased by $0.7bn or 8% to $9.3bn. The increase reflected notable items, including an increase in restructuring and other related costs associated with our organisation simplification of $0.2bn. The increase also reflected higher planned spend and investment in technology, higher performance-related pay and the impact of inflation, partly offset by the benefits of our organisational simplification.",
+      "expected": [
+        101164
+      ]
+    },
+    {
+      "field": "phrase_177",
+      "value": "notable items",
+      "context": "- Operating expenses increased by $0.7bn or 8% to $9.3bn. The increase reflected notable items, including an increase in restructuring and other related costs associated with our organisation simplification of $0.2bn. The increase also reflected higher planned spend and investment in technology, higher performance-related pay and the impact of inflation, partly offset by the benefits of our organisational simplification.",
+      "expected": [
+        101168,
+        101169
+      ]
+    },
+    {
+      "field": "amt_178",
+      "value": "$0.2bn",
+      "context": "- Operating expenses increased by $0.7bn or 8% to $9.3bn. The increase reflected notable items, including an increase in restructuring and other related costs associated with our organisation simplification of $0.2bn. The increase also reflected higher planned spend and investment in technology, higher performance-related pay and the impact of inflation, partly offset by the benefits of our organisational simplification.",
+      "expected": [
+        101185
+      ]
+    },
+    {
+      "field": "phrase_179",
+      "value": "organisational simplification",
+      "context": "- Operating expenses increased by $0.7bn or 8% to $9.3bn. The increase reflected notable items, including an increase in restructuring and other related costs associated with our organisation simplification of $0.2bn. The increase also reflected higher planned spend and investment in technology, higher performance-related pay and the impact of inflation, partly offset by the benefits of our organisational simplification.",
+      "expected": [
+        101212,
+        101213
+      ]
+    },
+    {
+      "field": "phrase_180",
+      "value": "Group financial targets",
+      "context": "Group financial targets",
+      "expected": [
+        101215,
+        101216,
+        101217
+      ]
+    },
+    {
+      "field": "acro_181",
+      "value": "RoTE",
+      "context": "- We are targeting a RoTE of 17% or better for 2026, 2027 and 2028, excluding notable items. Our revised target reflects momentum in our earnings and the positive progress we are making in our strategic execution.",
+      "expected": [
+        101223
+      ]
+    },
+    {
+      "field": "pct_182",
+      "value": "17%",
+      "context": "of 17% or",
+      "expected": [
+        101225
+      ]
+    },
+    {
+      "field": "year_183",
+      "value": "2026",
+      "context": "- We are targeting a RoTE of 17% or better for 2026, 2027 and 2028, excluding notable items. Our revised target reflects momentum in our earnings and the positive progress we are making in our strategic execution.",
+      "expected": [
+        101229
+      ]
+    },
+    {
+      "field": "year_184",
+      "value": "2027",
+      "context": "- We are targeting a RoTE of 17% or better for 2026, 2027 and 2028, excluding notable items. Our revised target reflects momentum in our earnings and the positive progress we are making in our strategic execution.",
+      "expected": [
+        101230
+      ]
+    },
+    {
+      "field": "year_185",
+      "value": "2028",
+      "context": "- We are targeting a RoTE of 17% or better for 2026, 2027 and 2028, excluding notable items. Our revised target reflects momentum in our earnings and the positive progress we are making in our strategic execution.",
+      "expected": [
+        101232
+      ]
+    },
+    {
+      "field": "phrase_186",
+      "value": "notable items",
+      "context": "- We are targeting a RoTE of 17% or better for 2026, 2027 and 2028, excluding notable items. Our revised target reflects momentum in our earnings and the positive progress we are making in our strategic execution.",
+      "expected": [
+        101234,
+        101235
+      ]
+    },
+    {
+      "field": "year_187",
+      "value": "2026",
+      "context": "- We are targeting year-on-year growth in revenue from 2026 to 2028, rising to 5% growth in 2028 compared with 2027 excluding notable items and on a constant currency basis.",
+      "expected": [
+        101264
+      ]
+    },
+    {
+      "field": "pct_188",
+      "value": "5%",
+      "context": "to 5% growth",
+      "expected": [
+        101269
+      ]
+    },
+    {
+      "field": "year_189",
+      "value": "2027",
+      "context": "- We are targeting year-on-year growth in revenue from 2026 to 2028, rising to 5% growth in 2028 compared with 2027 excluding notable items and on a constant currency basis.",
+      "expected": [
+        101275
+      ]
+    },
+    {
+      "field": "phrase_190",
+      "value": "notable items",
+      "context": "- We are targeting year-on-year growth in revenue from 2026 to 2028, rising to 5% growth in 2028 compared with 2027 excluding notable items and on a constant currency basis.",
+      "expected": [
+        101277,
+        101278
+      ]
+    },
+    {
+      "field": "phrase_191",
+      "value": "constant currency",
+      "context": "- We are targeting year-on-year growth in revenue from 2026 to 2028, rising to 5% growth in 2028 compared with 2027 excluding notable items and on a constant currency basis.",
+      "expected": [
+        101282,
+        101283
+      ]
+    },
+    {
+      "field": "phrase_192",
+      "value": "dividend payout ratio",
+      "context": "- We maintain our dividend payout ratio target basis of 50% in 2026, 2027 and 2028. Our target basis payout ratio is calculated as a percentage of earnings per share ('EPS') excluding material notable items and related impacts.",
+      "expected": [
+        101289,
+        101290,
+        101291
+      ]
+    },
+    {
+      "field": "pct_193",
+      "value": "50%",
+      "context": "of 50% in",
+      "expected": [
+        101295
+      ]
+    },
+    {
+      "field": "year_194",
+      "value": "2026",
+      "context": "- We maintain our dividend payout ratio target basis of 50% in 2026, 2027 and 2028. Our target basis payout ratio is calculated as a percentage of earnings per share ('EPS') excluding material notable items and related impacts.",
+      "expected": [
+        101297
+      ]
+    },
+    {
+      "field": "year_195",
+      "value": "2027",
+      "context": "- We maintain our dividend payout ratio target basis of 50% in 2026, 2027 and 2028. Our target basis payout ratio is calculated as a percentage of earnings per share ('EPS') excluding material notable items and related impacts.",
+      "expected": [
+        101298
+      ]
+    },
+    {
+      "field": "year_196",
+      "value": "2028",
+      "context": "- We maintain our dividend payout ratio target basis of 50% in 2026, 2027 and 2028. Our target basis payout ratio is calculated as a percentage of earnings per share ('EPS') excluding material notable items and related impacts.",
+      "expected": [
+        101300
+      ]
+    },
+    {
+      "field": "phrase_197",
+      "value": "earnings per share",
+      "context": "- We maintain our dividend payout ratio target basis of 50% in 2026, 2027 and 2028. Our target basis payout ratio is calculated as a percentage of earnings per share ('EPS') excluding material notable items and related impacts.",
+      "expected": [
+        101312,
+        101313,
+        101314
+      ]
+    },
+    {
+      "field": "phrase_198",
+      "value": "per share",
+      "context": "- We maintain our dividend payout ratio target basis of 50% in 2026, 2027 and 2028. Our target basis payout ratio is calculated as a percentage of earnings per share ('EPS') excluding material notable items and related impacts.",
+      "expected": [
+        101313,
+        101314
+      ]
+    },
+    {
+      "field": "acro_199",
+      "value": "EPS",
+      "context": "share ('EPS') excluding",
+      "expected": [
+        101315
+      ]
+    },
+    {
+      "field": "phrase_200",
+      "value": "material notable items",
+      "context": "- We maintain our dividend payout ratio target basis of 50% in 2026, 2027 and 2028. Our target basis payout ratio is calculated as a percentage of earnings per share ('EPS') excluding material notable items and related impacts.",
+      "expected": [
+        101317,
+        101318,
+        101319
+      ]
+    }
+  ]
+}

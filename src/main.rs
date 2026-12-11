@@ -51,19 +51,19 @@ fn main() {
         {"text":"Zhang San","bbox":{"x":58,"y":72,"width":79,"height":38}},
         {"text":"Location Guangzhou Phone 13800138000 Age 33 Email example@example.com","bbox":{"x":52,"y":120,"width":366,"height":45}},
         {"text":"Work Experience","bbox":{"x":52,"y":191,"width":120,"height":20}},
-        {"text":"2021/4-Present Symbio Systems Inc HSBC Role Java Engineer","bbox":{"x":16,"y":225,"width":481,"height":17}},
+        {"text":"2021/4-Present Symbio Systems Inc ACME Role Java Engineer","bbox":{"x":16,"y":225,"width":481,"height":17}},
         {"text":"1 Built the intelligent information processing platform 2 Led LLM project development and delivery","bbox":{"x":16,"y":275,"width":300,"height":44}},
         {"text":"4 Application architecture design and performance tuning 5 GCP cloud migration","bbox":{"x":16,"y":435,"width":510,"height":51}}
       ]}},
       {"metadata":{"page_number":2,"blocks":[
         {"text":"Project Experience","bbox":{"x":29,"y":83,"width":93,"height":23}},
-        {"text":"2022/12-Present HSBC Smart Workbench Role Java Engineer","bbox":{"x":14,"y":132,"width":553,"height":89}},
+        {"text":"2022/12-Present ACME Smart Workbench Role Java Engineer","bbox":{"x":14,"y":132,"width":553,"height":89}},
         {"text":"Smart Workbench is an enterprise platform for automated information extraction from unstructured documents","bbox":{"x":14,"y":225,"width":553,"height":34}},
         {"text":"Architecture design and full lifecycle ownership as core developer","bbox":{"x":13,"y":263,"width":473,"height":13}},
         {"text":"Core module development and maintenance","bbox":{"x":13,"y":280,"width":304,"height":13}},
         {"text":"DevOps and stability with containerized operations and CI/CD","bbox":{"x":13,"y":298,"width":547,"height":13}},
-        {"text":"2021/4-2022/11 HSBC Global QTrack System","bbox":{"x":13,"y":384,"width":482,"height":13}},
-        {"text":"QTrack serves HSBC internal business email and IM processing with 50k messages per hour","bbox":{"x":11,"y":422,"width":556,"height":152}}
+        {"text":"2021/4-2022/11 ACME Global QTrack System","bbox":{"x":13,"y":384,"width":482,"height":13}},
+        {"text":"QTrack serves ACME internal business email and IM processing with 50k messages per hour","bbox":{"x":11,"y":422,"width":556,"height":152}}
       ]}},
       {"metadata":{"page_number":3,"blocks":[
         {"text":"2017/9-2020/6 Warehouse Robot Dispatch System swarm","bbox":{"x":14,"y":86,"width":552,"height":32}},
@@ -87,7 +87,7 @@ fn main() {
     ]}"#;
 
     // LLM-normalized Markdown for the same resume.
-    let markdown = "# Zhang San\n\nLocation: Guangzhou · Phone: 13800138000 · Age: 33\nEmail: example@example.com\n\n## Work Experience\n\n### 2021/4-Present · Symbio Systems Inc. (HSBC) · Java Engineer\n1. Built the intelligent information processing platform.\n2. Led LLM project development and delivery.\n3. Application architecture design and performance tuning.\n4. GCP cloud migration.\n\n## Project Experience\n\n### 2022/12-Present · HSBC Smart Workbench\nSmart Workbench is an enterprise platform for automated information extraction from unstructured documents.\n\n### 2021/4-2022/11 · HSBC Global QTrack System\nQTrack serves HSBC internal business email and IM processing with 50k messages per hour.\n\n### 2017/9-2020/6 · Warehouse Robot Dispatch System (swarm)\nIntelligent warehouse robot dispatch replacing manual operations.\n\n### 2017/2-2017/10 · Intelligent Warehouse Management System\nBuilt SpringCloud microservices for orders, outbound and inventory.\n\n## Skills\nDistributed microservices · AI engineering and LLM application development · Multi-language development (Java, Python, Rust) · Docker and Kubernetes.\n\n## Education\n2019-2023 South China Normal University, Computer Science, Bachelor.";
+    let markdown = "# Zhang San\n\nLocation: Guangzhou · Phone: 13800138000 · Age: 33\nEmail: example@example.com\n\n## Work Experience\n\n### 2021/4-Present · Symbio Systems Inc. (ACME) · Java Engineer\n1. Built the intelligent information processing platform.\n2. Led LLM project development and delivery.\n3. Application architecture design and performance tuning.\n4. GCP cloud migration.\n\n## Project Experience\n\n### 2022/12-Present · ACME Smart Workbench\nSmart Workbench is an enterprise platform for automated information extraction from unstructured documents.\n\n### 2021/4-2022/11 · ACME Global QTrack System\nQTrack serves ACME internal business email and IM processing with 50k messages per hour.\n\n### 2017/9-2020/6 · Warehouse Robot Dispatch System (swarm)\nIntelligent warehouse robot dispatch replacing manual operations.\n\n### 2017/2-2017/10 · Intelligent Warehouse Management System\nBuilt SpringCloud microservices for orders, outbound and inventory.\n\n## Skills\nDistributed microservices · AI engineering and LLM application development · Multi-language development (Java, Python, Rust) · Docker and Kubernetes.\n\n## Education\n2019-2023 South China Normal University, Computer Science, Bachelor.";
 
     let units = paddleocr_to_units(ocr);
     println!("=== PaddleOCR blocks: {} ===\n", units.len());

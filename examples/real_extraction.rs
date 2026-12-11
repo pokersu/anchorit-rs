@@ -95,8 +95,8 @@ fn main() {
         },
         Field {
             name: "公司",
-            value: "Symbio Systems Inc.(HSBC)",
-            context: "2021/4-至今 Symbio Systems Inc.(HSBC) 工作岗位：Java开发工程师",
+            value: "Symbio Systems Inc.(ACME)",
+            context: "2021/4-至今 Symbio Systems Inc.(ACME) 工作岗位：Java开发工程师",
         },
         Field {
             name: "学历",
