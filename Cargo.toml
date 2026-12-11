@@ -22,6 +22,7 @@ serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 scraper = { version = "0.20", optional = true }
 ego-tree = { version = "0.6", optional = true }
+rayon = { version = "1", optional = true }
 
 [features]
 default = ["annotate", "ffi"]
@@ -32,4 +33,4 @@ backend = ["dep:scraper", "dep:ego-tree", "dep:serde_json"]
 annotate = ["dep:serde_json"]
 # FFI export layer (ancorit_locate always available; ancorit_annotate
 # additionally requires `annotate`).
-ffi = ["dep:serde", "dep:serde_json"]
+ffi = ["dep:serde", "dep:serde_json", "dep:rayon"]

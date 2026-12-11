@@ -8,13 +8,14 @@ use std::ffi::{c_char, CStr, CString};
 
 use serde::{Deserialize, Serialize};
 
-use crate::alignment::{local_align_unicode, Alignment};
+use crate::alignment::{encode, local_align, local_align_unicode, Alignment};
 #[cfg(feature = "annotate")]
 use crate::annotate;
 #[cfg(feature = "annotate")]
 use crate::engine;
 use crate::model::{Location, TextUnit};
-use crate::normalize::{folds_to_space, strict, trim};
+use crate::normalize::{folds_to_space, score_matrix_strict, strict, trim, ALIGN_ALPHABET_STRICT};
+use rayon::prelude::*;
 
 // ---------------------------------------------------------------------
 // Unit wire format (input side)
@@ -134,6 +135,26 @@ fn normalize_unit(text: &str) -> Vec<u32> {
     } else {
         nt.chars.iter().map(|&c| c as u32).collect()
     }
+}
+
+/// 双路径局部对齐：两条序列都纯 ASCII 时走 byte 密集矩阵（更快、cache 更好），
+/// 否则回落到 Unicode 码点路径。归一化后的字母表只有 27 个字符（a-z0-9 空格），
+/// encode 成 0..26 的 byte 索引，评分矩阵与 `local_align_unicode` 的 unicode_match
+/// 完全等价（相同 +1、不同 -1）。
+fn local_align_auto(a: &[u32], b: &[u32], gap_open: i32, gap_extend: i32) -> Alignment {
+    let a_ascii = a.iter().all(|&c| c < 0x80);
+    let b_ascii = b.iter().all(|&c| c < 0x80);
+    if a_ascii && b_ascii {
+        let ea = encode(&u32_to_string(a), ALIGN_ALPHABET_STRICT);
+        let eb = encode(&u32_to_string(b), ALIGN_ALPHABET_STRICT);
+        local_align(&ea, &eb, score_matrix_strict(), gap_open, gap_extend)
+    } else {
+        local_align_unicode(a, b, gap_open, gap_extend)
+    }
+}
+
+fn u32_to_string(s: &[u32]) -> String {
+    s.iter().map(|&c| char::from_u32(c).unwrap()).collect()
 }
 
 // ---------------------------------------------------------------------
@@ -364,7 +385,7 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str, precise: bool) ->
         return Vec::new();
     }
 
-    let aln = local_align_unicode(&prepared.full, &q, -2, -2);
+    let aln = local_align_auto(&prepared.full, &q, -2, -2);
     if aln.score <= 0 {
         return Vec::new();
     }
@@ -380,7 +401,7 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str, precise: bool) ->
     if precise && !v.is_empty() {
         let ctx_slice = &prepared.full[start..end];
         if !ctx_slice.is_empty() {
-            let val_aln = local_align_unicode(ctx_slice, &v, -2, -2);
+            let val_aln = local_align_auto(ctx_slice, &v, -2, -2);
             let val_coverage = val_aln.score as f64 / v.len().max(1) as f64;
             if val_coverage >= VALUE_COVERAGE_THRESHOLD {
                 // Value span in the full-document sequence.
@@ -412,7 +433,7 @@ fn locate_one(prepared: &Prepared, context: &str, value: &str, precise: bool) ->
                             && nu.full_start < v_end
                             && nu.full_end > v_start
                     }) {
-                        let unit_aln = local_align_unicode(&nu.cps, &v, -2, -2);
+                        let unit_aln = local_align_auto(&nu.cps, &v, -2, -2);
                         if let Some((top, left, bottom, right)) =
                             estimate_bbox(&nu.unit.location, nu.cps.len(), &unit_aln)
                         {
@@ -525,7 +546,7 @@ pub extern "C" fn ancorit_locate_many(
 
     let norm = prepare_units(units);
     let results: Vec<LocateQueryResult> = queries
-        .iter()
+        .par_iter()
         .map(|q| LocateQueryResult {
             context: q.context.clone(),
             value: q.value.clone(),
