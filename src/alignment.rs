@@ -89,8 +89,40 @@ impl Alignment {
     }
 }
 
-const MATCH_DIR: i32 = 0;
-const STOP_DIR: i32 = i32::MIN;
+// 2-bit 回溯方向：每个 DP cell 只存 4 态方向（而非原 gap 长度编码的 i32）。
+// traceback 逐格回溯、合并连续同方向格，语义与跳跃式回溯完全一致。
+const DIR_MATCH: u8 = 0; // 对角线匹配
+const DIR_GAP_A: u8 = 1; // 竖 gap：消耗 B（query），回溯向上
+const DIR_GAP_B: u8 = 2; // 横 gap：消耗 A（reference），回溯向左
+const DIR_STOP: u8 = 3; // 局部对齐停止
+
+/// 2-bit 方向矩阵：每字节存 4 个 cell，空间是原 `Vec<Vec<i32>>` 的 1/16。
+struct DirMatrix {
+    data: Vec<u8>,
+    m: usize,
+}
+
+impl DirMatrix {
+    fn new(n: usize, m: usize) -> Self {
+        DirMatrix {
+            data: vec![0u8; (n * m + 3) / 4],
+            m,
+        }
+    }
+
+    #[inline]
+    fn set(&mut self, col: usize, row: usize, dir: u8) {
+        let idx = col * self.m + row;
+        let shift = (idx & 3) * 2;
+        self.data[idx >> 2] = (self.data[idx >> 2] & !(0b11 << shift)) | (dir << shift);
+    }
+
+    #[inline]
+    fn get(&self, col: usize, row: usize) -> u8 {
+        let idx = col * self.m + row;
+        (self.data[idx >> 2] >> ((idx & 3) * 2)) & 0b11
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -286,7 +318,7 @@ fn align(
     let mut curr = vec![0i32; m];
     let mut hgap_score = vec![0i32; m];
     let mut hgap_pos = vec![0i32; m];
-    let mut dir = vec![vec![0i32; m]; n];
+    let mut dir = DirMatrix::new(n, m);
 
     let mut max_score = 0;
     let mut max_row = 0;
@@ -323,9 +355,9 @@ fn align(
         }
         let clip = mode == Mode::Local;
         let (c0_score, c0_dir) =
-            compute_cell(ms0, 0, col, vgap_score, vgap_pos, &hgap_score, &hgap_pos, clip);
+            compute_cell(ms0, vgap_score, &hgap_score, 0, clip);
         curr[0] = c0_score;
-        dir[col][0] = c0_dir;
+        dir.set(col, 0, c0_dir);
         if mode == Mode::Local && curr[0] >= max_score {
             max_score = curr[0];
             max_row = 0;
@@ -346,9 +378,9 @@ fn align(
         for row in 1..m {
             let ms = prev[row - 1] + match_score(sa, sb, matrix, row, col);
             let (score, d) =
-                compute_cell(ms, row, col, vgap_score, vgap_pos, &hgap_score, &hgap_pos, clip);
+                compute_cell(ms, vgap_score, &hgap_score, row, clip);
             curr[row] = score;
-            dir[col][row] = d;
+            dir.set(col, row, d);
             if mode == Mode::Local && curr[row] >= max_score {
                 max_score = curr[row];
                 max_row = row;
@@ -406,26 +438,23 @@ fn align(
 #[allow(clippy::too_many_arguments)]
 fn compute_cell(
     score: i32,
-    row: usize,
-    col: usize,
     vgap_score: i32,
-    vgap_pos: i32,
     hgap_score: &[i32],
-    hgap_pos: &[i32],
+    row: usize,
     clip: bool,
-) -> (i32, i32) {
+) -> (i32, u8) {
     let mut score = score;
-    let mut dir = MATCH_DIR;
+    let mut dir = DIR_MATCH;
     if score < vgap_score {
         score = vgap_score;
-        dir = -(std::cmp::max(1, row as i32 - vgap_pos)); // GapA(len), negative
+        dir = DIR_GAP_A;
     }
     if score < hgap_score[row] {
         score = hgap_score[row];
-        dir = std::cmp::max(1, col as i32 - hgap_pos[row]); // GapB(len), positive
+        dir = DIR_GAP_B;
     }
     if clip && score < 0 {
-        return (0, STOP_DIR);
+        return (0, DIR_STOP);
     }
     (score, dir)
 }
@@ -457,7 +486,7 @@ fn update_gaps(
 }
 
 fn traceback(
-    dir: &[Vec<i32>],
+    dir: &DirMatrix,
     start_col: usize,
     start_row: usize,
     global_a: bool,
@@ -466,28 +495,34 @@ fn traceback(
     let mut result = Vec::new();
     let mut s_col = start_col as i32;
     let mut s_row = start_row as i32;
-    let mut d_kind = MATCH_DIR;
+    let mut d_kind = DIR_MATCH;
 
     while s_col >= 0 && s_row >= 0 {
-        let d = dir[s_col as usize][s_row as usize];
+        let d = dir.get(s_col as usize, s_row as usize);
         d_kind = d;
-        if d == STOP_DIR {
+        if d == DIR_STOP {
             break;
         }
-        if d < 0 {
-            // GapA(len): consume B (query)
-            let len = -d;
-            s_row -= len;
+        if d == DIR_GAP_A {
+            // 竖 gap：消耗 B（query），向上逐格走并合并连续同方向格。
+            let mut len = 0;
+            while s_row >= 0 && dir.get(s_col as usize, s_row as usize) == DIR_GAP_A {
+                s_row -= 1;
+                len += 1;
+            }
             result.push(Fragment {
                 fragment_type: FragmentType::AGap,
                 sa_start: s_col + 1,
                 sb_start: s_row + 1,
                 len,
             });
-        } else if d > 0 {
-            // GapB(len): consume A (reference)
-            let len = d;
-            s_col -= len;
+        } else if d == DIR_GAP_B {
+            // 横 gap：消耗 A（reference），向左逐格走并合并连续同方向格。
+            let mut len = 0;
+            while s_col >= 0 && dir.get(s_col as usize, s_row as usize) == DIR_GAP_B {
+                s_col -= 1;
+                len += 1;
+            }
             result.push(Fragment {
                 fragment_type: FragmentType::BGap,
                 sa_start: s_col + 1,
@@ -495,7 +530,7 @@ fn traceback(
                 len,
             });
         } else {
-            // Match run
+            // 对角线匹配：对角逐格走并合并连续 Match。
             let mut count = 0;
             loop {
                 s_col -= 1;
@@ -504,7 +539,7 @@ fn traceback(
                 if s_col < 0 || s_row < 0 {
                     break;
                 }
-                if dir[s_col as usize][s_row as usize] != MATCH_DIR {
+                if dir.get(s_col as usize, s_row as usize) != DIR_MATCH {
                     break;
                 }
             }
@@ -517,7 +552,7 @@ fn traceback(
         }
     }
 
-    if d_kind != STOP_DIR {
+    if d_kind != DIR_STOP {
         if global_b && s_row >= 0 {
             result.push(Fragment {
                 fragment_type: FragmentType::AGap,
@@ -996,7 +1031,7 @@ fn align_generic<T: Copy + PartialEq>(
     let mut curr = vec![0i32; m];
     let mut hgap_score = vec![0i32; m];
     let mut hgap_pos = vec![0i32; m];
-    let mut dir = vec![vec![0i32; m]; n];
+    let mut dir = DirMatrix::new(n, m);
 
     let mut max_score = 0;
     let mut max_row = 0;
@@ -1033,9 +1068,9 @@ fn align_generic<T: Copy + PartialEq>(
         }
         let clip = mode == Mode::Local;
         let (c0_score, c0_dir) =
-            compute_cell(ms0, 0, col, vgap_score, vgap_pos, &hgap_score, &hgap_pos, clip);
+            compute_cell(ms0, vgap_score, &hgap_score, 0, clip);
         curr[0] = c0_score;
-        dir[col][0] = c0_dir;
+        dir.set(col, 0, c0_dir);
         if mode == Mode::Local && curr[0] >= max_score {
             max_score = curr[0];
             max_row = 0;
@@ -1056,9 +1091,9 @@ fn align_generic<T: Copy + PartialEq>(
         for row in 1..m {
             let ms = prev[row - 1] + match_score(sa[col], sb[row]);
             let (score, d) =
-                compute_cell(ms, row, col, vgap_score, vgap_pos, &hgap_score, &hgap_pos, clip);
+                compute_cell(ms, vgap_score, &hgap_score, row, clip);
             curr[row] = score;
-            dir[col][row] = d;
+            dir.set(col, row, d);
             if mode == Mode::Local && curr[row] >= max_score {
                 max_score = curr[row];
                 max_row = row;
@@ -1483,6 +1518,68 @@ mod tests {
         let alns = topk("aaaa", "aaaa", 3, true, true);
         assert_eq!(alns.len(), 1);
         assert_eq!(alns[0].fragments, vec![m(0, 0, 4)]);
+    }
+
+    #[test]
+    fn long_gap_fragments() {
+        // BGap(len=10)：参考中间 10 个字符被删除，逐格回溯需合并 10 个连续 BGap cell。
+        let aln = run("global", "axxxxxxxxxxb", "ab", 2, -1, -3, -1);
+        assert_eq!(aln.score, -8);
+        assert_eq!(
+            aln.fragments,
+            vec![
+                m(0, 0, 1),
+                Fragment { fragment_type: FragmentType::BGap, sa_start: 1, sb_start: 1, len: 10 },
+                m(11, 1, 1),
+            ]
+        );
+
+        // AGap(len=10)：query 中间 10 个字符是插入，逐格回溯需合并 10 个连续 AGap cell。
+        let aln = run("global", "ab", "axxxxxxxxxxb", 2, -1, -3, -1);
+        assert_eq!(aln.score, -8);
+        assert_eq!(
+            aln.fragments,
+            vec![
+                m(0, 0, 1),
+                Fragment { fragment_type: FragmentType::AGap, sa_start: 1, sb_start: 1, len: 10 },
+                m(1, 11, 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn gap_reopens_after_match() {
+        // A = "axbxc"，B = "abc"：两个 BGap(len=1) 被 Match(b) 打断，各自重新开 gap。
+        let aln = run("global", "axbxc", "abc", 2, -1, -3, -1);
+        assert_eq!(aln.score, 0);
+        assert_eq!(
+            aln.fragments,
+            vec![
+                m(0, 0, 1),
+                Fragment { fragment_type: FragmentType::BGap, sa_start: 1, sb_start: 1, len: 1 },
+                m(2, 1, 1),
+                Fragment { fragment_type: FragmentType::BGap, sa_start: 3, sb_start: 2, len: 1 },
+                m(4, 2, 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn unicode_gap_fragments() {
+        // 中文 AGap(len=10)：query 中间 10 个"乙"是插入，走 Unicode 路径。
+        let b_str = format!("甲{}丙", "乙".repeat(10));
+        let a: Vec<u32> = "甲丙".chars().map(|c| c as u32).collect();
+        let b: Vec<u32> = b_str.chars().map(|c| c as u32).collect();
+        let aln = global_align_unicode(&a, &b, -2, -1);
+        assert_eq!(aln.score, -9);
+        assert_eq!(
+            aln.fragments,
+            vec![
+                m(0, 0, 1),
+                Fragment { fragment_type: FragmentType::AGap, sa_start: 1, sb_start: 1, len: 10 },
+                m(1, 11, 1),
+            ]
+        );
     }
 }
 
