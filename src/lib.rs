@@ -1,4 +1,5 @@
 pub mod alignment;
+pub mod locate;
 pub mod markdown;
 pub mod model;
 pub mod normalize;
