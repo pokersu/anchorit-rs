@@ -34,3 +34,9 @@ annotate = ["dep:serde_json"]
 # FFI export layer (ancorit_locate always available; ancorit_annotate
 # additionally requires `annotate`).
 ffi = ["dep:serde", "dep:serde_json", "dep:rayon"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = 3
+strip = true

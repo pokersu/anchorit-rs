@@ -6,8 +6,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::engine::AlignedSpan;
-use crate::model::{Anchor, Location, Span, StrippedMarkdown, ValidationSpan};
+use crate::model::{AlignedSpan, Anchor, Location, Span, StrippedMarkdown, ValidationSpan};
 
 static MATH: OnceLock<Regex> = OnceLock::new();
 fn math_re() -> &'static Regex {
@@ -148,31 +147,43 @@ fn annotate_core(text: &str, spans: &[TagSpan], bbox_mode: bool) -> String {
         });
     }
 
-    insertions.sort_by(|x, y| {
-        y.position
-            .cmp(&x.position)
-            .then_with(|| x.is_closing.cmp(&y.is_closing))
-            .then_with(|| {
-                if x.is_closing {
-                    y.length.cmp(&x.length)
-                } else {
-                    x.length.cmp(&y.length)
-                }
-            })
-            .then_with(|| {
-                if x.is_closing {
-                    x.index.cmp(&y.index)
-                } else {
-                    y.index.cmp(&x.index)
-                }
-            })
-    });
+    // Sort into final left-to-right output order: ascending position, and for
+    // tags sharing a position the reverse of the old reverse-insertion order.
+    insertions.sort_by(|x, y| cmp_insertion(y, x));
 
-    let mut result = text.to_string();
+    // Single linear pass instead of one `insert_str` per tag (which was O(n²)).
+    let extra: usize = insertions.iter().map(|i| i.tag.len()).sum();
+    let mut result = String::with_capacity(text.len() + extra);
+    let mut cursor = 0usize;
     for ins in &insertions {
-        result.insert_str(ins.position, &ins.tag);
+        result.push_str(&text[cursor..ins.position]);
+        result.push_str(&ins.tag);
+        cursor = ins.position;
     }
+    result.push_str(&text[cursor..]);
     result
+}
+
+/// Order in which insertions were applied by the old reverse-position loop.
+/// Reversing it yields the final left-to-right order at a shared position.
+fn cmp_insertion(x: &Insertion, y: &Insertion) -> std::cmp::Ordering {
+    y.position
+        .cmp(&x.position)
+        .then_with(|| x.is_closing.cmp(&y.is_closing))
+        .then_with(|| {
+            if x.is_closing {
+                y.length.cmp(&x.length)
+            } else {
+                x.length.cmp(&y.length)
+            }
+        })
+        .then_with(|| {
+            if x.is_closing {
+                x.index.cmp(&y.index)
+            } else {
+                y.index.cmp(&x.index)
+            }
+        })
 }
 
 /// anchorite-compatible entry point: `HashMap<Anchor, Span>` -> data-bbox/data-page.

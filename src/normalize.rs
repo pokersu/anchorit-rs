@@ -128,41 +128,54 @@ pub fn strict(source: &str) -> NormalizedText {
 pub fn strict_html(source: &str, strip_html: bool) -> NormalizedText {
     let skip_spans = if strip_html { strip_spans(source) } else { Vec::new() };
     let mut skip_idx = 0;
-    let mut out = String::new();
-    let mut map: Vec<usize> = Vec::new();
+    let mut skip_until = 0usize;
+    let mut chars: Vec<char> = Vec::with_capacity(source.len());
+    let mut map: Vec<usize> = Vec::with_capacity(source.len() + 1);
     let mut pending_space = false;
 
-    let mut i = 0usize;
-    while i < source.len() {
+    for (i, c) in source.char_indices() {
+        if i < skip_until {
+            continue;
+        }
         if skip_idx < skip_spans.len() && i == skip_spans[skip_idx].0 {
-            i = skip_spans[skip_idx].1;
+            skip_until = skip_spans[skip_idx].1;
             skip_idx += 1;
             continue;
         }
-        let c = source[i..].chars().next().unwrap();
+        if c.is_ascii() {
+            let lower = c.to_ascii_lowercase();
+            if lower.is_ascii_alphanumeric() {
+                chars.push(lower);
+                map.push(i);
+                pending_space = false;
+            } else if !pending_space && !chars.is_empty() {
+                chars.push(' ');
+                map.push(i);
+                pending_space = true;
+            }
+            continue;
+        }
         for d in c.nfkd() {
             let lower = d.to_ascii_lowercase();
             if lower.is_alphanumeric() {
-                out.push(lower);
+                chars.push(lower);
                 map.push(i);
                 pending_space = false;
             } else if !d.is_mark() {
-                if !pending_space && !out.is_empty() {
-                    out.push(' ');
+                if !pending_space && !chars.is_empty() {
+                    chars.push(' ');
                     map.push(i);
                     pending_space = true;
                 }
             }
             // combining marks are zero-width
         }
-        i += c.len_utf8();
     }
 
-    let mut m = map;
-    m.push(source.len());
+    map.push(source.len());
     NormalizedText {
-        chars: out.chars().collect(),
-        source_map: m,
+        chars,
+        source_map: map,
         alphabet: ALIGN_ALPHABET_STRICT,
     }
 }
@@ -174,32 +187,40 @@ pub fn loose(source: &str) -> NormalizedText {
 pub fn loose_html(source: &str, strip_html: bool) -> NormalizedText {
     let skip_spans = if strip_html { strip_spans(source) } else { Vec::new() };
     let mut skip_idx = 0;
-    let mut out = String::new();
-    let mut map: Vec<usize> = Vec::new();
+    let mut skip_until = 0usize;
+    let mut chars: Vec<char> = Vec::with_capacity(source.len());
+    let mut map: Vec<usize> = Vec::with_capacity(source.len() + 1);
 
-    let mut i = 0usize;
-    while i < source.len() {
+    for (i, c) in source.char_indices() {
+        if i < skip_until {
+            continue;
+        }
         if skip_idx < skip_spans.len() && i == skip_spans[skip_idx].0 {
-            i = skip_spans[skip_idx].1;
+            skip_until = skip_spans[skip_idx].1;
             skip_idx += 1;
             continue;
         }
-        let c = source[i..].chars().next().unwrap();
+        if c.is_ascii() {
+            let lower = c.to_ascii_lowercase();
+            if lower.is_ascii_alphanumeric() {
+                chars.push(lower);
+                map.push(i);
+            }
+            continue;
+        }
         for d in c.nfkd() {
             let lower = d.to_ascii_lowercase();
             if lower.is_alphanumeric() {
-                out.push(lower);
+                chars.push(lower);
                 map.push(i);
             }
         }
-        i += c.len_utf8();
     }
 
-    let mut m = map;
-    m.push(source.len());
+    map.push(source.len());
     NormalizedText {
-        chars: out.chars().collect(),
-        source_map: m,
+        chars,
+        source_map: map,
         alphabet: ALIGN_ALPHABET_LOOSE,
     }
 }

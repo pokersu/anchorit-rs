@@ -7,12 +7,12 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::alignment::{
-    encode, local_global_align, local_global_align_unicode, top_k_ungapped_local_align,
-    top_k_ungapped_local_align_unicode, Alignment,
-};
+use crate::alignment::Alignment;
 use crate::model::{Anchor, Span, TextUnit};
-use crate::normalize::{score_matrix_strict, strict, trim, ALIGN_ALPHABET_STRICT};
+use crate::normalize::{strict, trim};
+use crate::sequence::{self, Seq};
+
+pub use crate::model::AlignedSpan;
 
 const GAP_OPEN: i32 = -2;
 const GAP_EXTEND: i32 = -2;
@@ -24,25 +24,15 @@ fn page_marker() -> &'static Regex {
     PAGE_MARKER.get_or_init(|| Regex::new(r"<!-{2,3}.*?>").unwrap())
 }
 
-/// A source unit aligned to a character range in the derived text.
-#[derive(Debug, Clone, PartialEq)]
-pub struct AlignedSpan {
-    pub unit: TextUnit,
-    pub start: usize,
-    pub end: usize,
-    pub score: i32,
-    pub coverage: f64,
-}
-
 #[derive(Clone)]
 struct AnchorFragment {
     unit: TextUnit,
-    normalized: Vec<char>,
+    seq: Seq,
 }
 
 impl AnchorFragment {
     fn len(&self) -> usize {
-        self.normalized.len()
+        self.seq.len()
     }
 }
 
@@ -61,7 +51,7 @@ impl Hash for AnchorFragment {
 
 #[derive(Clone)]
 struct DocumentFragment {
-    normalized: Vec<char>,
+    seq: Seq,
     normalized_to_source: Vec<usize>,
     order_start: i32,
     order_end: i32,
@@ -69,38 +59,16 @@ struct DocumentFragment {
 
 impl DocumentFragment {
     fn len(&self) -> usize {
-        self.normalized.len()
+        self.seq.len()
     }
 }
 
-// Dual-path alignment: ASCII uses the dense byte matrix (1:1 with the original),
-// any non-ASCII sequence switches to Unicode code points with rule scoring.
-fn align_local_global(a: &[char], b: &[char]) -> Alignment {
-    let a_ascii = a.iter().all(|c| c.is_ascii());
-    let b_ascii = b.iter().all(|c| c.is_ascii());
-    if a_ascii && b_ascii {
-        let ea = encode(&a.iter().collect::<String>(), ALIGN_ALPHABET_STRICT);
-        let eb = encode(&b.iter().collect::<String>(), ALIGN_ALPHABET_STRICT);
-        local_global_align(&ea, &eb, score_matrix_strict(), GAP_OPEN, GAP_EXTEND)
-    } else {
-        let ua: Vec<u32> = a.iter().map(|c| *c as u32).collect();
-        let ub: Vec<u32> = b.iter().map(|c| *c as u32).collect();
-        local_global_align_unicode(&ua, &ub, GAP_OPEN, GAP_EXTEND)
-    }
+fn align_local_global(a: &Seq, b: &Seq) -> Alignment {
+    sequence::local_global_align(a, b, GAP_OPEN, GAP_EXTEND)
 }
 
-fn align_top_k(a: &[char], b: &[char], k: usize) -> Vec<Alignment> {
-    let a_ascii = a.iter().all(|c| c.is_ascii());
-    let b_ascii = b.iter().all(|c| c.is_ascii());
-    if a_ascii && b_ascii {
-        let ea = encode(&a.iter().collect::<String>(), ALIGN_ALPHABET_STRICT);
-        let eb = encode(&b.iter().collect::<String>(), ALIGN_ALPHABET_STRICT);
-        top_k_ungapped_local_align(&ea, &eb, score_matrix_strict(), k, false, false)
-    } else {
-        let ua: Vec<u32> = a.iter().map(|c| *c as u32).collect();
-        let ub: Vec<u32> = b.iter().map(|c| *c as u32).collect();
-        top_k_ungapped_local_align_unicode(&ua, &ub, k, false, false)
-    }
+fn align_top_k(a: &Seq, b: &Seq, k: usize) -> Vec<Alignment> {
+    sequence::top_k_ungapped(a, b, k)
 }
 
 struct Hsp {
@@ -115,7 +83,7 @@ struct AssignedRange {
 }
 
 struct FragmentCandidates {
-    fragment: DocumentFragment,
+    frag_idx: usize,
     candidates: Vec<AnchorFragment>,
 }
 
@@ -148,7 +116,7 @@ fn make_document_fragment(
         }
     }
     DocumentFragment {
-        normalized: nt.chars,
+        seq: Seq::from_chars(&nt.chars),
         normalized_to_source: map,
         order_start,
         order_end,
@@ -187,14 +155,14 @@ fn slice_document_fragment(
 ) -> DocumentFragment {
     if start >= end {
         return DocumentFragment {
-            normalized: Vec::new(),
+            seq: Seq::Ascii(Vec::new()),
             normalized_to_source: vec![0],
             order_start,
             order_end,
         };
     }
     DocumentFragment {
-        normalized: span.normalized[start..end].to_vec(),
+        seq: span.seq.slice(start, end),
         normalized_to_source: span.normalized_to_source[start..end + 1].to_vec(),
         order_start,
         order_end,
@@ -207,34 +175,34 @@ fn slice_document_fragment(
 
 fn compute_candidate_alignments(
     fragments: &[DocumentFragment],
-    anchor_spans: &[AnchorFragment],
+    anchor_spans: &[&AnchorFragment],
     with_ungapped: bool,
-) -> HashMap<AnchorFragment, Vec<Hsp>> {
-    let mut hsps: HashMap<AnchorFragment, Vec<Hsp>> = HashMap::new();
+) -> HashMap<usize, Vec<Hsp>> {
+    let mut hsps: HashMap<usize, Vec<Hsp>> = HashMap::new();
     for (i, frag) in fragments.iter().enumerate() {
         let mut compatible = Vec::new();
-        for a in anchor_spans {
+        for (idx, a) in anchor_spans.iter().enumerate() {
             let order = a.unit.source_index;
             if order < 0 || (order >= frag.order_start && order < frag.order_end) {
-                compatible.push(a);
+                compatible.push(idx);
             }
         }
         if compatible.is_empty() {
             continue;
         }
         if with_ungapped {
-            for a in &compatible {
-                let alns = align_top_k(&frag.normalized, &a.normalized, 2);
-                hsps.entry((*a).clone()).or_default().extend(
+            for &idx in &compatible {
+                let a = anchor_spans[idx];
+                let alns = align_top_k(&frag.seq, &a.seq, 2);
+                hsps.entry(idx).or_default().extend(
                     alns.into_iter().map(|aln| Hsp { frag_idx: i, alignment: aln }),
                 );
             }
         } else {
-            for a in &compatible {
-                let aln = align_local_global(&frag.normalized, &a.normalized);
-                hsps.entry((*a).clone())
-                    .or_default()
-                    .push(Hsp { frag_idx: i, alignment: aln });
+            for &idx in &compatible {
+                let a = anchor_spans[idx];
+                let aln = align_local_global(&frag.seq, &a.seq);
+                hsps.entry(idx).or_default().push(Hsp { frag_idx: i, alignment: aln });
             }
         }
     }
@@ -243,16 +211,16 @@ fn compute_candidate_alignments(
 
 fn assign_high_confidence_spans(
     fragments: &[DocumentFragment],
-    anchor_spans: &[AnchorFragment],
+    anchor_spans: &[&AnchorFragment],
     uniqueness_threshold: f64,
     min_overlap: f64,
     with_ungapped: bool,
 ) -> Vec<FragmentCandidates> {
     let hsps = compute_candidate_alignments(fragments, anchor_spans, with_ungapped);
-    let mut assignments: HashMap<usize, Vec<(AnchorFragment, Alignment)>> = HashMap::new();
+    let mut assignments: HashMap<usize, Vec<(usize, Alignment)>> = HashMap::new();
 
-    for a in anchor_spans {
-        let Some(list) = hsps.get(a) else { continue };
+    for (idx, a) in anchor_spans.iter().enumerate() {
+        let Some(list) = hsps.get(&idx) else { continue };
         if list.is_empty() {
             continue;
         }
@@ -268,7 +236,7 @@ fn assign_high_confidence_spans(
             assignments
                 .entry(best.frag_idx)
                 .or_default()
-                .push((a.clone(), best.alignment.clone()));
+                .push((idx, best.alignment.clone()));
         }
     }
 
@@ -279,8 +247,8 @@ fn assign_high_confidence_spans(
         let mut list = assignments.remove(&k).unwrap();
         list.sort_by(|x, y| y.1.score.cmp(&x.1.score));
         result.push(FragmentCandidates {
-            fragment: fragments[k].clone(),
-            candidates: list.into_iter().map(|(a, _)| a).collect(),
+            frag_idx: k,
+            candidates: list.into_iter().map(|(idx, _)| anchor_spans[idx].clone()).collect(),
         });
     }
     result
@@ -347,7 +315,7 @@ fn assign_spans(fragment: &DocumentFragment, candidates: &[AnchorFragment]) -> A
     let mut pairs: Vec<(&AnchorFragment, Alignment)> = filtered
         .iter()
         .map(|c| {
-            let aln = align_local_global(&fragment.normalized, &c.normalized);
+            let aln = align_local_global(&fragment.seq, &c.seq);
             (*c, aln)
         })
         .collect();
@@ -426,7 +394,7 @@ fn process_iteration(
 
     let candidates = assign_high_confidence_spans(
         spans,
-        &sorted_anchors.into_iter().cloned().collect::<Vec<_>>(),
+        &sorted_anchors,
         uniqueness_threshold,
         min_overlap,
         iteration_num == 1,
@@ -441,19 +409,19 @@ fn process_iteration(
 
     let mut new_spans = Vec::new();
     let mut all_assigned = Vec::new();
-    let mut matched_spans: HashSet<*const DocumentFragment> = HashSet::new();
+    let mut matched_spans = vec![false; spans.len()];
 
     for fc in &candidates {
-        matched_spans.insert(&fc.fragment as *const DocumentFragment);
-        let res = assign_spans(&fc.fragment, &fc.candidates);
+        matched_spans[fc.frag_idx] = true;
+        let res = assign_spans(&spans[fc.frag_idx], &fc.candidates);
         if !res.assignments.is_empty() {
             all_assigned.extend(res.assignments);
         }
         new_spans.extend(res.new_spans);
     }
 
-    for s in spans {
-        if !matched_spans.contains(&(s as *const DocumentFragment)) {
+    for (i, s) in spans.iter().enumerate() {
+        if !matched_spans[i] {
             new_spans.push(s.clone());
         }
     }
@@ -476,7 +444,7 @@ fn align_core(
         if !nt.is_empty() {
             anchor_spans.insert(AnchorFragment {
                 unit: u.clone(),
-                normalized: nt.chars,
+                seq: Seq::from_chars(&nt.chars),
             });
         }
     }

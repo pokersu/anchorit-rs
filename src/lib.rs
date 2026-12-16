@@ -3,6 +3,7 @@ pub mod locate;
 pub mod markdown;
 pub mod model;
 pub mod normalize;
+pub mod sequence;
 
 #[cfg(feature = "annotate")]
 pub mod annotate;

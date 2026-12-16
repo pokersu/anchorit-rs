@@ -3,9 +3,13 @@
 //! 与 FFI/序列化解耦——输入预归一化的 units 和查询，返回细化的 `Match`
 //! （location 已按 precise 模式细化为值级），供 `ffi.rs` 和其他 Rust 代码复用。
 
-use crate::alignment::{encode, local_align, local_align_unicode, Alignment};
+use crate::alignment::Alignment;
 use crate::model::{Location, TextUnit};
-use crate::normalize::{folds_to_space, score_matrix_strict, strict, trim, ALIGN_ALPHABET_STRICT};
+use crate::normalize::{folds_to_space, strict, trim};
+use crate::sequence::{self, Seq};
+
+const GAP_OPEN: i32 = -2;
+const GAP_EXTEND: i32 = -2;
 
 /// 值级细化的默认覆盖率阈值。
 /// 0.5 容忍单空格/标点增删这类常见 LLM 改写（一个 gap 扣 2 分对短 value 影响很大）。
@@ -21,11 +25,11 @@ pub struct Match {
     pub coverage: f64,
 }
 
-/// 预归一化的 unit：原始 `TextUnit` + 码点序列 + 码点→原文字节映射 + 在全文中的区间。
+/// 预归一化的 unit：原始 `TextUnit` + 预编码序列 + 码点→原文字节映射 + 在全文中的区间。
 struct NormUnit {
     unit: TextUnit,
-    cps: Vec<u32>,
-    /// `cps[i]` -> byte offset into `unit.text` (length `cps.len()+1`, sentinel).
+    seq: Seq,
+    /// `seq[i]` -> byte offset into `unit.text` (length `seq.len()+1`, sentinel).
     source_map: Vec<usize>,
     full_start: usize,
     full_end: usize,
@@ -34,15 +38,15 @@ struct NormUnit {
 /// 预归一化的 units + 拼接后的全文序列，供多次查询复用。
 pub struct Prepared {
     units: Vec<NormUnit>,
-    full: Vec<u32>,
+    full: Seq,
 }
 
-fn normalize_cps(text: &str) -> Vec<u32> {
+fn normalize_seq(text: &str) -> Seq {
     let nt = strict(text);
-    trim(&nt).chars.iter().map(|&c| c as u32).collect()
+    Seq::from_chars(&trim(&nt).chars)
 }
 
-/// Like `normalize_cps`, but keeps leading/trailing spaces and also returns a
+/// Like `normalize_seq`, but keeps leading/trailing spaces and also returns a
 /// code-point → source-byte map, so value-level spans can be mapped back to
 /// original character offsets.
 fn normalize_unit_with_map(text: &str) -> (Vec<u32>, Vec<usize>) {
@@ -63,22 +67,9 @@ fn normalize_unit_with_map(text: &str) -> (Vec<u32>, Vec<usize>) {
     }
 }
 
-/// 双路径局部对齐：两条序列都纯 ASCII 时走 byte 密集矩阵（更快、cache 更好），
-/// 否则回落到 Unicode 码点路径。
-fn local_align_auto(a: &[u32], b: &[u32], gap_open: i32, gap_extend: i32) -> Alignment {
-    let a_ascii = a.iter().all(|&c| c < 0x80);
-    let b_ascii = b.iter().all(|&c| c < 0x80);
-    if a_ascii && b_ascii {
-        let ea = encode(&u32_to_string(a), ALIGN_ALPHABET_STRICT);
-        let eb = encode(&u32_to_string(b), ALIGN_ALPHABET_STRICT);
-        local_align(&ea, &eb, score_matrix_strict(), gap_open, gap_extend)
-    } else {
-        local_align_unicode(a, b, gap_open, gap_extend)
-    }
-}
-
-fn u32_to_string(s: &[u32]) -> String {
-    s.iter().map(|&c| char::from_u32(c).unwrap()).collect()
+/// 局部对齐：两条预编码序列都走共享的 ASCII/Unicode 双路径分派。
+fn local_align_auto(a: &Seq, b: &Seq) -> Alignment {
+    sequence::local_align(a, b, false, GAP_OPEN, GAP_EXTEND)
 }
 
 pub fn prepare_units(units: Vec<TextUnit>) -> Prepared {
@@ -95,7 +86,7 @@ pub fn prepare_units(units: Vec<TextUnit>) -> Prepared {
         if cps.is_empty() {
             norm_units.push(NormUnit {
                 unit: u,
-                cps,
+                seq: Seq::Ascii(Vec::new()),
                 source_map,
                 full_start: full.len(),
                 full_end: full.len(),
@@ -105,13 +96,14 @@ pub fn prepare_units(units: Vec<TextUnit>) -> Prepared {
         let start = full.len();
         full.extend_from_slice(&cps);
         let end = full.len();
-        norm_units.push(NormUnit { unit: u, cps, source_map, full_start: start, full_end: end });
+        let seq = Seq::from_cps(&cps);
+        norm_units.push(NormUnit { unit: u, seq, source_map, full_start: start, full_end: end });
     }
     // A trailing space on the last unit is a dangling separator; drop it.
     while full.last() == Some(&(' ' as u32)) {
         full.pop();
     }
-    Prepared { units: norm_units, full }
+    Prepared { units: norm_units, full: Seq::from_cps(&full) }
 }
 
 /// Character-proportional sub-block estimate (bbox backend only).
@@ -146,13 +138,13 @@ pub fn locate_with_coverage(
     precise: bool,
     value_coverage: f64,
 ) -> Vec<Match> {
-    let q = normalize_cps(context);
-    let v = normalize_cps(value);
+    let q = normalize_seq(context);
+    let v = normalize_seq(value);
     if q.is_empty() || prepared.full.is_empty() {
         return Vec::new();
     }
 
-    let aln = local_align_auto(&prepared.full, &q, -2, -2);
+    let aln = local_align_auto(&prepared.full, &q);
     if aln.score <= 0 {
         return Vec::new();
     }
@@ -162,9 +154,9 @@ pub fn locate_with_coverage(
     let ctx_coverage = (aln.score as f64 / q.len().max(1) as f64 * 1000.0).round() / 1000.0;
 
     if precise && !v.is_empty() {
-        let ctx_slice = &prepared.full[start..end];
+        let ctx_slice = prepared.full.slice(start, end);
         if !ctx_slice.is_empty() {
-            let val_aln = local_align_auto(ctx_slice, &v, -2, -2);
+            let val_aln = local_align_auto(&ctx_slice, &v);
             let val_coverage = val_aln.score as f64 / v.len().max(1) as f64;
             if val_coverage >= value_coverage {
                 // Value span in the full-document sequence.
@@ -174,7 +166,7 @@ pub fn locate_with_coverage(
 
                 let mut result = Vec::new();
                 for nu in &prepared.units {
-                    if nu.cps.is_empty() || nu.full_start >= nu.full_end {
+                    if nu.seq.is_empty() || nu.full_start >= nu.full_end {
                         continue;
                     }
                     if nu.full_start < v_end && nu.full_end > v_start {
@@ -203,11 +195,11 @@ pub fn locate_with_coverage(
                 // 单 unit 命中时，把 bbox 细化为 value 的子框。
                 if result.len() == 1 {
                     if let Some(nu) = prepared.units.iter().find(|nu| {
-                        !nu.cps.is_empty() && nu.full_start < v_end && nu.full_end > v_start
+                        !nu.seq.is_empty() && nu.full_start < v_end && nu.full_end > v_start
                     }) {
-                        let unit_aln = local_align_auto(&nu.cps, &v, -2, -2);
+                        let unit_aln = local_align_auto(&nu.seq, &v);
                         if let Some((top, left, bottom, right)) =
-                            estimate_bbox(&nu.unit.location, nu.cps.len(), &unit_aln)
+                            estimate_bbox(&nu.unit.location, nu.seq.len(), &unit_aln)
                         {
                             if let Location::BBox { top: t, left: l, bottom: b, right: r } =
                                 &mut result[0].location
@@ -232,7 +224,7 @@ pub fn locate_with_coverage(
     // 块级：返回 context 覆盖的所有 unit。
     let mut result = Vec::new();
     for nu in &prepared.units {
-        if nu.cps.is_empty() || nu.full_start >= nu.full_end {
+        if nu.seq.is_empty() || nu.full_start >= nu.full_end {
             continue;
         }
         if nu.full_start < end && nu.full_end > start {

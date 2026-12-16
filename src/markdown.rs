@@ -54,6 +54,11 @@ fn word_at_end_re() -> &'static Regex {
     })
 }
 
+fn table_sep_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^\s*\|[-:\s|]+\|\s*$").unwrap())
+}
+
 fn table_figure_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"<!--(table|figure)-->").unwrap())
@@ -182,7 +187,7 @@ fn segments_from_block(
     } else if lines[0].contains('|') {
         let mut results = Vec::new();
         for line in &lines {
-            if Regex::new(r"^\s*\|[-:\s|]+\|\s*$").unwrap().is_match(line) {
+            if table_sep_re().is_match(line) {
                 continue;
             }
             let cells: Vec<&str> = line.trim().trim_matches('|').split('|').collect();

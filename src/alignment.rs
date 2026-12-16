@@ -2,6 +2,7 @@
 //! (local / global / local-global / overlap) with affine gaps (Gotoh), plus
 //! encode/decode/score-matrix and CIGAR / ASCII formatting.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -96,32 +97,62 @@ const DIR_GAP_A: u8 = 1; // 竖 gap：消耗 B（query），回溯向上
 const DIR_GAP_B: u8 = 2; // 横 gap：消耗 A（reference），回溯向左
 const DIR_STOP: u8 = 3; // 局部对齐停止
 
-/// 2-bit 方向矩阵：每字节存 4 个 cell，空间是原 `Vec<Vec<i32>>` 的 1/16。
-struct DirMatrix {
-    data: Vec<u8>,
-    m: usize,
+// 2-bit 方向矩阵：每字节存 4 个 cell，空间是原 `Vec<Vec<i32>>` 的 1/16。
+// 索引为 `col * m + row`（列主序，内层循环沿 row 连续写入）。
+#[inline(always)]
+fn dir_set(data: &mut [u8], col_base: usize, row: usize, dir: u8) {
+    let idx = col_base + row;
+    let shift = (idx & 3) * 2;
+    data[idx >> 2] = (data[idx >> 2] & !(0b11 << shift)) | (dir << shift);
 }
 
-impl DirMatrix {
-    fn new(n: usize, m: usize) -> Self {
-        DirMatrix {
-            data: vec![0u8; (n * m + 3) / 4],
-            m,
-        }
-    }
+#[inline(always)]
+fn dir_get(data: &[u8], m: usize, col: usize, row: usize) -> u8 {
+    let idx = col * m + row;
+    (data[idx >> 2] >> ((idx & 3) * 2)) & 0b11
+}
 
-    #[inline]
-    fn set(&mut self, col: usize, row: usize, dir: u8) {
-        let idx = col * self.m + row;
-        let shift = (idx & 3) * 2;
-        self.data[idx >> 2] = (self.data[idx >> 2] & !(0b11 << shift)) | (dir << shift);
-    }
+/// 可复用的 DP 工作区，避免每次对齐都重新分配 prev/curr/hgap/dir。
+#[derive(Default)]
+struct Scratch {
+    prev: Vec<i32>,
+    curr: Vec<i32>,
+    hgap_score: Vec<i32>,
+    dir: Vec<u8>,
+}
 
-    #[inline]
-    fn get(&self, col: usize, row: usize) -> u8 {
-        let idx = col * self.m + row;
-        (self.data[idx >> 2] >> ((idx & 3) * 2)) & 0b11
-    }
+thread_local! {
+    static SCRATCH: RefCell<Scratch> = RefCell::new(Scratch::default());
+}
+
+/// 从线程局部工作区取出（已按 n×m 清空并置零的）四个缓冲区。
+fn take_buffers(n: usize, m: usize) -> (Vec<i32>, Vec<i32>, Vec<i32>, Vec<u8>) {
+    SCRATCH.with(|cell| {
+        let mut s = cell.borrow_mut();
+        let mut prev = std::mem::take(&mut s.prev);
+        let mut curr = std::mem::take(&mut s.curr);
+        let mut hgap = std::mem::take(&mut s.hgap_score);
+        let mut dir = std::mem::take(&mut s.dir);
+        prev.clear();
+        prev.resize(m, 0);
+        curr.clear();
+        curr.resize(m, 0);
+        hgap.clear();
+        hgap.resize(m, 0);
+        dir.clear();
+        dir.resize((n * m + 3) / 4, 0);
+        (prev, curr, hgap, dir)
+    })
+}
+
+fn put_buffers(prev: Vec<i32>, curr: Vec<i32>, hgap: Vec<i32>, dir: Vec<u8>) {
+    SCRATCH.with(|cell| {
+        let mut s = cell.borrow_mut();
+        s.prev = prev;
+        s.curr = curr;
+        s.hgap_score = hgap;
+        s.dir = dir;
+    });
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -132,19 +163,91 @@ enum Mode {
     Overlap,
 }
 
+/// 打分抽象：字节矩阵路径和 Unicode 规则路径共享同一份 DP / top-k 实现。
+/// `Row` 让字节矩阵路径把行切片提到内层循环外（`Row = &[i32]`），
+/// Unicode 规则路径直接透传符号（`Row = Sym`）。
+trait Scoring<'a> {
+    type Sym: Copy + PartialEq;
+    type Row: Copy;
+    fn row(&'a self, a: Self::Sym) -> Self::Row;
+    fn cell(&self, row: Self::Row, b: Self::Sym) -> i32;
+}
+
+struct ByteMatrix<'a>(&'a [Vec<i32>]);
+
+impl<'a> Scoring<'a> for ByteMatrix<'a> {
+    type Sym = u8;
+    type Row = &'a [i32];
+
+    #[inline(always)]
+    fn row(&'a self, a: u8) -> &'a [i32] {
+        &self.0[a as usize]
+    }
+
+    #[inline(always)]
+    fn cell(&self, row: &'a [i32], b: u8) -> i32 {
+        row[b as usize]
+    }
+}
+
+struct FnScoring<T, F> {
+    f: F,
+    _marker: std::marker::PhantomData<fn(T)>,
+}
+
+impl<T, F> FnScoring<T, F> {
+    fn new(f: F) -> Self {
+        FnScoring { f, _marker: std::marker::PhantomData }
+    }
+}
+
+impl<'a, T: Copy + PartialEq, F: Copy + Fn(T, T) -> i32> Scoring<'a> for FnScoring<T, F> {
+    type Sym = T;
+    type Row = T;
+
+    #[inline(always)]
+    fn row(&'a self, a: T) -> T {
+        a
+    }
+
+    #[inline(always)]
+    fn cell(&self, row: T, b: T) -> i32 {
+        (self.f)(row, b)
+    }
+}
+
 // ---------------------------------------------------------------------
 // encode / decode / score matrix
 // ---------------------------------------------------------------------
 
+const INVALID_BYTE: u8 = 0xFF;
+
+/// 256-entry ASCII byte -> alphabet index lookup (built once per call, 256 bytes on stack).
+fn ascii_lut(alphabet: &str) -> [u8; 256] {
+    let mut lut = [INVALID_BYTE; 256];
+    for (i, &b) in alphabet.as_bytes().iter().enumerate() {
+        lut[b as usize] = i as u8;
+    }
+    lut
+}
+
+#[inline]
+fn encode_one(c: char, lut: &[u8; 256]) -> u8 {
+    let v = if c.is_ascii() { lut[c as usize] } else { INVALID_BYTE };
+    if v == INVALID_BYTE {
+        panic!("character '{c}' not in alphabet");
+    }
+    v
+}
+
 pub fn encode(seq: &str, alphabet: &str) -> Vec<u8> {
-    seq.chars()
-        .map(|c| {
-            alphabet
-                .find(c)
-                .map(|i| i as u8)
-                .unwrap_or_else(|| panic!("character '{c}' not in alphabet"))
-        })
-        .collect()
+    let lut = ascii_lut(alphabet);
+    seq.chars().map(|c| encode_one(c, &lut)).collect()
+}
+
+pub fn encode_chars(chars: &[char], alphabet: &str) -> Vec<u8> {
+    let lut = ascii_lut(alphabet);
+    chars.iter().map(|&c| encode_one(c, &lut)).collect()
 }
 
 pub fn decode(seq: &[u8], alphabet: &str) -> String {
@@ -289,19 +392,12 @@ fn gap_cost(len: i32, gap_open: i32, gap_extend: i32) -> i32 {
     }
 }
 
-#[inline]
-fn match_score(sa: &[u8], sb: &[u8], matrix: &[Vec<i32>], row: usize, col: usize) -> i32 {
-    matrix[sa[col] as usize][sb[row] as usize]
-}
-
-fn validate(sa: &[u8], sb: &[u8], matrix: &[Vec<i32>], gap_open: i32, gap_extend: i32) {
-    assert!(!sa.is_empty() && !sb.is_empty(), "Input sequences cannot be empty.");
-    assert!(gap_open < 0 && gap_extend < 0, "Gap penalties must be negative.");
+fn validate_matrix(matrix: &[Vec<i32>]) {
     let n = matrix.len();
     assert!(n > 0 && matrix.iter().all(|r| r.len() == n), "Score matrix must be square.");
 }
 
-#[allow(unused_assignments)]
+/// 字节矩阵路径的 Gotoh 入口：校验矩阵后走统一的 `align_core`。
 fn align(
     sa: &[u8],
     sb: &[u8],
@@ -310,24 +406,39 @@ fn align(
     gap_extend: i32,
     mode: Mode,
 ) -> Alignment {
-    validate(sa, sb, matrix, gap_open, gap_extend);
+    validate_matrix(matrix);
+    let scoring = ByteMatrix(matrix);
+    align_core(sa, sb, &scoring, gap_open, gap_extend, mode)
+}
+
+/// Gotoh 仿射 gap DP 内核，字节矩阵与 Unicode 规则打分共用这一份实现。
+#[allow(unused_assignments)]
+fn align_core<'a, S>(
+    sa: &[S::Sym],
+    sb: &[S::Sym],
+    scoring: &'a S,
+    gap_open: i32,
+    gap_extend: i32,
+    mode: Mode,
+) -> Alignment
+where
+    S: Scoring<'a>,
+{
+    assert!(!sa.is_empty() && !sb.is_empty(), "Input sequences cannot be empty.");
+    assert!(gap_open < 0 && gap_extend < 0, "Gap penalties must be negative.");
     let n = sa.len();
     let m = sb.len();
 
-    let mut prev = vec![0i32; m];
-    let mut curr = vec![0i32; m];
-    let mut hgap_score = vec![0i32; m];
-    let mut hgap_pos = vec![0i32; m];
-    let mut dir = DirMatrix::new(n, m);
+    let (mut prev, mut curr, mut hgap_score, mut dir) = take_buffers(n, m);
 
     let mut max_score = 0;
     let mut max_row = 0;
     let mut max_col = 0;
 
     let global_b = mode == Mode::Global || mode == Mode::LocalGlobal;
+    let clip = mode == Mode::Local;
 
     for row in 0..m {
-        hgap_pos[row] = -1;
         if global_b {
             let s = gap_cost(row as i32 + 1, gap_open, gap_extend);
             prev[row] = s;
@@ -338,64 +449,52 @@ fn align(
         }
     }
 
-    let mut vgap_score = 0i32;
-    let mut vgap_pos = 0i32;
-
     for col in 0..n {
-        vgap_pos = -1;
-        vgap_score = if mode == Mode::Global {
+        let col_base = col * m;
+        let mut vgap_score = if mode == Mode::Global {
             gap_cost(col as i32 + 1, gap_open, gap_extend) + gap_open
         } else {
             gap_open
         };
+        let mrow = scoring.row(sa[col]);
 
-        let mut ms0 = match_score(sa, sb, matrix, 0, col);
+        let mut ms0 = scoring.cell(mrow, sb[0]);
         if mode == Mode::Global {
             ms0 += gap_cost(col as i32, gap_open, gap_extend);
         }
-        let clip = mode == Mode::Local;
-        let (c0_score, c0_dir) =
-            compute_cell(ms0, vgap_score, &hgap_score, 0, clip);
+        let (c0_score, c0_dir) = compute_cell(ms0, vgap_score, hgap_score[0], clip);
         curr[0] = c0_score;
-        dir.set(col, 0, c0_dir);
-        if mode == Mode::Local && curr[0] >= max_score {
-            max_score = curr[0];
+        dir_set(&mut dir, col_base, 0, c0_dir);
+        if clip && c0_score >= max_score {
+            max_score = c0_score;
             max_row = 0;
             max_col = col;
         }
         update_gaps(
-            0,
-            col,
-            curr[0],
+            c0_score,
             gap_open,
             gap_extend,
             &mut vgap_score,
-            &mut vgap_pos,
-            &mut hgap_score,
-            &mut hgap_pos,
+            &mut hgap_score[0],
         );
 
         for row in 1..m {
-            let ms = prev[row - 1] + match_score(sa, sb, matrix, row, col);
-            let (score, d) =
-                compute_cell(ms, vgap_score, &hgap_score, row, clip);
+            let ms = prev[row - 1] + scoring.cell(mrow, sb[row]);
+            let hg = hgap_score[row];
+            let (score, d) = compute_cell(ms, vgap_score, hg, clip);
             curr[row] = score;
-            dir.set(col, row, d);
-            if mode == Mode::Local && curr[row] >= max_score {
-                max_score = curr[row];
+            dir_set(&mut dir, col_base, row, d);
+            if clip && score >= max_score {
+                max_score = score;
                 max_row = row;
                 max_col = col;
             }
             update_gaps(
-                row,
-                col,
-                curr[row],
+                score,
                 gap_open,
                 gap_extend,
                 &mut vgap_score,
-                &mut vgap_pos,
-                &mut hgap_score,
-                &mut hgap_pos,
+                &mut hgap_score[row],
             );
         }
 
@@ -426,8 +525,9 @@ fn align(
         }
     }
 
-    let fragments = traceback(&dir, max_col, max_row, mode == Mode::Global, global_b);
-    let stats = compute_stats(sa, sb, matrix, &fragments);
+    let fragments = traceback(&dir, m, max_col, max_row, mode == Mode::Global, global_b);
+    put_buffers(prev, curr, hgap_score, dir);
+    let stats = compute_stats_core(sa, sb, scoring, &fragments);
     Alignment {
         score: max_score,
         stats,
@@ -435,22 +535,16 @@ fn align(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn compute_cell(
-    score: i32,
-    vgap_score: i32,
-    hgap_score: &[i32],
-    row: usize,
-    clip: bool,
-) -> (i32, u8) {
+#[inline(always)]
+fn compute_cell(score: i32, vgap_score: i32, hgap_score: i32, clip: bool) -> (i32, u8) {
     let mut score = score;
     let mut dir = DIR_MATCH;
     if score < vgap_score {
         score = vgap_score;
         dir = DIR_GAP_A;
     }
-    if score < hgap_score[row] {
-        score = hgap_score[row];
+    if score < hgap_score {
+        score = hgap_score;
         dir = DIR_GAP_B;
     }
     if clip && score < 0 {
@@ -459,34 +553,30 @@ fn compute_cell(
     (score, dir)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[inline(always)]
 fn update_gaps(
-    row: usize,
-    col: usize,
     score: i32,
     gap_open: i32,
     gap_extend: i32,
     vgap_score: &mut i32,
-    vgap_pos: &mut i32,
-    hgap_score: &mut [i32],
-    hgap_pos: &mut [i32],
+    hgap_score: &mut i32,
 ) {
-    if score + gap_open >= *vgap_score + gap_extend {
-        *vgap_score = score + gap_open;
-        *vgap_pos = row as i32;
+    let opened = score + gap_open;
+    if opened >= *vgap_score + gap_extend {
+        *vgap_score = opened;
     } else {
         *vgap_score += gap_extend;
     }
-    if score + gap_open >= hgap_score[row] + gap_extend {
-        hgap_score[row] = score + gap_open;
-        hgap_pos[row] = col as i32;
+    if opened >= *hgap_score + gap_extend {
+        *hgap_score = opened;
     } else {
-        hgap_score[row] += gap_extend;
+        *hgap_score += gap_extend;
     }
 }
 
 fn traceback(
-    dir: &DirMatrix,
+    dir: &[u8],
+    m: usize,
     start_col: usize,
     start_row: usize,
     global_a: bool,
@@ -498,7 +588,7 @@ fn traceback(
     let mut d_kind = DIR_MATCH;
 
     while s_col >= 0 && s_row >= 0 {
-        let d = dir.get(s_col as usize, s_row as usize);
+        let d = dir_get(dir, m, s_col as usize, s_row as usize);
         d_kind = d;
         if d == DIR_STOP {
             break;
@@ -506,7 +596,7 @@ fn traceback(
         if d == DIR_GAP_A {
             // 竖 gap：消耗 B（query），向上逐格走并合并连续同方向格。
             let mut len = 0;
-            while s_row >= 0 && dir.get(s_col as usize, s_row as usize) == DIR_GAP_A {
+            while s_row >= 0 && dir_get(dir, m, s_col as usize, s_row as usize) == DIR_GAP_A {
                 s_row -= 1;
                 len += 1;
             }
@@ -519,7 +609,7 @@ fn traceback(
         } else if d == DIR_GAP_B {
             // 横 gap：消耗 A（reference），向左逐格走并合并连续同方向格。
             let mut len = 0;
-            while s_col >= 0 && dir.get(s_col as usize, s_row as usize) == DIR_GAP_B {
+            while s_col >= 0 && dir_get(dir, m, s_col as usize, s_row as usize) == DIR_GAP_B {
                 s_col -= 1;
                 len += 1;
             }
@@ -539,7 +629,7 @@ fn traceback(
                 if s_col < 0 || s_row < 0 {
                     break;
                 }
-                if dir.get(s_col as usize, s_row as usize) != DIR_MATCH {
+                if dir_get(dir, m, s_col as usize, s_row as usize) != DIR_MATCH {
                     break;
                 }
             }
@@ -575,7 +665,15 @@ fn traceback(
     result
 }
 
-fn compute_stats(sa: &[u8], sb: &[u8], matrix: &[Vec<i32>], fragments: &[Fragment]) -> AlignmentStats {
+fn compute_stats_core<'a, S>(
+    sa: &[S::Sym],
+    sb: &[S::Sym],
+    scoring: &'a S,
+    fragments: &[Fragment],
+) -> AlignmentStats
+where
+    S: Scoring<'a>,
+{
     let mut stats = AlignmentStats::default();
     for f in fragments {
         match f.fragment_type {
@@ -585,7 +683,7 @@ fn compute_stats(sa: &[u8], sb: &[u8], matrix: &[Vec<i32>], fragments: &[Fragmen
                     let cb = sb[(f.sb_start + k) as usize];
                     if ca == cb {
                         stats.num_exact_matches += 1;
-                    } else if matrix[ca as usize][cb as usize] > 0 {
+                    } else if scoring.cell(scoring.row(ca), cb) > 0 {
                         stats.num_positive_mismatches += 1;
                     } else {
                         stats.num_negative_mismatches += 1;
@@ -680,21 +778,23 @@ fn push_candidate(candidates: &mut BinaryHeap<Candidate>, score: i32, sa_start: 
     }
 }
 
-fn process_diagonal(
-    sa: &[u8],
-    sb: &[u8],
-    matrix: &[Vec<i32>],
+fn process_diagonal_core<'a, S>(
+    sa: &[S::Sym],
+    sb: &[S::Sym],
+    scoring: &'a S,
     start_row: usize,
     start_col: usize,
     max_len: usize,
     candidates: &mut BinaryHeap<Candidate>,
-) {
+) where
+    S: Scoring<'a>,
+{
     let mut curr_score = 0;
     let mut segment_start = 0usize;
     let mut peak_score = 0;
     let mut peak_idx = 0usize;
     for i in 0..max_len {
-        let val = matrix[sa[start_col + i] as usize][sb[start_row + i] as usize];
+        let val = scoring.cell(scoring.row(sa[start_col + i]), sb[start_row + i]);
         if curr_score == 0 && val <= 0 {
             continue;
         }
@@ -726,15 +826,18 @@ fn process_diagonal(
     );
 }
 
-fn select_top_k(
-    sa: &[u8],
-    sb: &[u8],
-    matrix: &[Vec<i32>],
+fn select_top_k_core<'a, S>(
+    sa: &[S::Sym],
+    sb: &[S::Sym],
+    scoring: &'a S,
     mut candidates: BinaryHeap<Candidate>,
     k: usize,
     filter_overlap_a: bool,
     filter_overlap_b: bool,
-) -> Vec<Alignment> {
+) -> Vec<Alignment>
+where
+    S: Scoring<'a>,
+{
     let mut result: Vec<Alignment> = Vec::new();
     while result.len() < k {
         let Some(c) = candidates.pop() else { break };
@@ -757,7 +860,7 @@ fn select_top_k(
                 let row = (c.sb_start + i) as usize;
                 if sa[col] == sb[row] {
                     exact += 1;
-                } else if matrix[sa[col] as usize][sb[row] as usize] > 0 {
+                } else if scoring.cell(scoring.row(sa[col]), sb[row]) > 0 {
                     pos += 1;
                 } else {
                     neg += 1;
@@ -783,6 +886,32 @@ fn select_top_k(
     result
 }
 
+fn top_k_core<'a, S>(
+    sa: &[S::Sym],
+    sb: &[S::Sym],
+    scoring: &'a S,
+    k: usize,
+    filter_overlap_a: bool,
+    filter_overlap_b: bool,
+) -> Vec<Alignment>
+where
+    S: Scoring<'a>,
+{
+    assert!(!sa.is_empty() && !sb.is_empty(), "Input sequences cannot be empty.");
+    let sa_len = sa.len();
+    let sb_len = sb.len();
+    let mut candidates = BinaryHeap::new();
+    for start_col in 0..sa_len {
+        let max_len = std::cmp::min(sa_len - start_col, sb_len);
+        process_diagonal_core(sa, sb, scoring, 0, start_col, max_len, &mut candidates);
+    }
+    for start_row in 1..sb_len {
+        let max_len = std::cmp::min(sa_len, sb_len - start_row);
+        process_diagonal_core(sa, sb, scoring, start_row, 0, max_len, &mut candidates);
+    }
+    select_top_k_core(sa, sb, scoring, candidates, k, filter_overlap_a, filter_overlap_b)
+}
+
 pub fn top_k_ungapped_local_align(
     sa: &[u8],
     sb: &[u8],
@@ -791,22 +920,9 @@ pub fn top_k_ungapped_local_align(
     filter_overlap_a: bool,
     filter_overlap_b: bool,
 ) -> Vec<Alignment> {
-    assert!(!sa.is_empty() && !sb.is_empty(), "Input sequences cannot be empty.");
-    let n = matrix.len();
-    assert!(n > 0 && matrix.iter().all(|r| r.len() == n), "Score matrix must be square.");
-
-    let sa_len = sa.len();
-    let sb_len = sb.len();
-    let mut candidates = BinaryHeap::new();
-    for start_col in 0..sa_len {
-        let max_len = std::cmp::min(sa_len - start_col, sb_len);
-        process_diagonal(sa, sb, matrix, 0, start_col, max_len, &mut candidates);
-    }
-    for start_row in 1..sb_len {
-        let max_len = std::cmp::min(sa_len, sb_len - start_row);
-        process_diagonal(sa, sb, matrix, start_row, 0, max_len, &mut candidates);
-    }
-    select_top_k(sa, sb, matrix, candidates, k, filter_overlap_a, filter_overlap_b)
+    validate_matrix(matrix);
+    let scoring = ByteMatrix(matrix);
+    top_k_core(sa, sb, &scoring, k, filter_overlap_a, filter_overlap_b)
 }
 
 pub fn top_k_ungapped_local_align_many(
@@ -1006,7 +1122,8 @@ pub fn top_k_ungapped_local_align_kmer(
             sa, sb, matrix, &mut candidates, origin_row, origin_col, max_len, span_start, span_end, max_hit_gap as i32,
         );
     }
-    select_top_k(sa, sb, matrix, candidates, k, filter_overlap_a, filter_overlap_b)
+    let scoring = ByteMatrix(matrix);
+    select_top_k_core(sa, sb, &scoring, candidates, k, filter_overlap_a, filter_overlap_b)
 }
 
 // ---------------------------------------------------------------------
@@ -1017,164 +1134,13 @@ pub fn top_k_ungapped_local_align_kmer(
 fn align_generic<T: Copy + PartialEq>(
     sa: &[T],
     sb: &[T],
-    match_score: impl Fn(T, T) -> i32,
+    match_score: impl Copy + Fn(T, T) -> i32,
     gap_open: i32,
     gap_extend: i32,
     mode: Mode,
 ) -> Alignment {
-    assert!(!sa.is_empty() && !sb.is_empty(), "Input sequences cannot be empty.");
-    assert!(gap_open < 0 && gap_extend < 0, "Gap penalties must be negative.");
-    let n = sa.len();
-    let m = sb.len();
-
-    let mut prev = vec![0i32; m];
-    let mut curr = vec![0i32; m];
-    let mut hgap_score = vec![0i32; m];
-    let mut hgap_pos = vec![0i32; m];
-    let mut dir = DirMatrix::new(n, m);
-
-    let mut max_score = 0;
-    let mut max_row = 0;
-    let mut max_col = 0;
-
-    let global_b = mode == Mode::Global || mode == Mode::LocalGlobal;
-
-    for row in 0..m {
-        hgap_pos[row] = -1;
-        if global_b {
-            let s = gap_cost(row as i32 + 1, gap_open, gap_extend);
-            prev[row] = s;
-            hgap_score[row] = s + gap_open;
-        } else {
-            prev[row] = 0;
-            hgap_score[row] = gap_open;
-        }
-    }
-
-    let mut vgap_score = 0i32;
-    let mut vgap_pos = 0i32;
-
-    for col in 0..n {
-        vgap_pos = -1;
-        vgap_score = if mode == Mode::Global {
-            gap_cost(col as i32 + 1, gap_open, gap_extend) + gap_open
-        } else {
-            gap_open
-        };
-
-        let mut ms0 = match_score(sa[col], sb[0]);
-        if mode == Mode::Global {
-            ms0 += gap_cost(col as i32, gap_open, gap_extend);
-        }
-        let clip = mode == Mode::Local;
-        let (c0_score, c0_dir) =
-            compute_cell(ms0, vgap_score, &hgap_score, 0, clip);
-        curr[0] = c0_score;
-        dir.set(col, 0, c0_dir);
-        if mode == Mode::Local && curr[0] >= max_score {
-            max_score = curr[0];
-            max_row = 0;
-            max_col = col;
-        }
-        update_gaps(
-            0,
-            col,
-            curr[0],
-            gap_open,
-            gap_extend,
-            &mut vgap_score,
-            &mut vgap_pos,
-            &mut hgap_score,
-            &mut hgap_pos,
-        );
-
-        for row in 1..m {
-            let ms = prev[row - 1] + match_score(sa[col], sb[row]);
-            let (score, d) =
-                compute_cell(ms, vgap_score, &hgap_score, row, clip);
-            curr[row] = score;
-            dir.set(col, row, d);
-            if mode == Mode::Local && curr[row] >= max_score {
-                max_score = curr[row];
-                max_row = row;
-                max_col = col;
-            }
-            update_gaps(
-                row,
-                col,
-                curr[row],
-                gap_open,
-                gap_extend,
-                &mut vgap_score,
-                &mut vgap_pos,
-                &mut hgap_score,
-                &mut hgap_pos,
-            );
-        }
-
-        if mode == Mode::LocalGlobal || mode == Mode::Overlap {
-            if curr[m - 1] >= max_score {
-                max_score = curr[m - 1];
-                max_row = m - 1;
-                max_col = col;
-            }
-        }
-
-        std::mem::swap(&mut prev, &mut curr);
-    }
-
-    if mode == Mode::Global {
-        max_score = prev[m - 1];
-        max_row = m - 1;
-        max_col = n - 1;
-    }
-
-    if mode == Mode::Overlap {
-        for row in 0..m {
-            if prev[row] >= max_score {
-                max_score = prev[row];
-                max_row = row;
-                max_col = n - 1;
-            }
-        }
-    }
-
-    let fragments = traceback(&dir, max_col, max_row, mode == Mode::Global, global_b);
-    let stats = compute_stats_generic(sa, sb, match_score, &fragments);
-    Alignment {
-        score: max_score,
-        stats,
-        fragments,
-    }
-}
-
-fn compute_stats_generic<T: Copy + PartialEq>(
-    sa: &[T],
-    sb: &[T],
-    match_score: impl Fn(T, T) -> i32,
-    fragments: &[Fragment],
-) -> AlignmentStats {
-    let mut stats = AlignmentStats::default();
-    for f in fragments {
-        match f.fragment_type {
-            FragmentType::Match => {
-                for k in 0..f.len {
-                    let ca = sa[(f.sa_start + k) as usize];
-                    let cb = sb[(f.sb_start + k) as usize];
-                    if ca == cb {
-                        stats.num_exact_matches += 1;
-                    } else if match_score(ca, cb) > 0 {
-                        stats.num_positive_mismatches += 1;
-                    } else {
-                        stats.num_negative_mismatches += 1;
-                    }
-                }
-            }
-            FragmentType::AGap => stats.num_a_gaps += f.len,
-            FragmentType::BGap => stats.num_b_gaps += f.len,
-        }
-    }
-    stats
+    let scoring = FnScoring::new(match_score);
+    align_core(sa, sb, &scoring, gap_open, gap_extend, mode)
 }
 
 /// Unicode rule scoring: identical code points score +1, distinct score -1.
@@ -1211,109 +1177,6 @@ pub fn local_align_unicode_masked(a: &[u32], b: &[u32], gap_open: i32, gap_exten
     align_generic(a, b, masked_match, gap_open, gap_extend, Mode::Local)
 }
 
-fn process_diagonal_generic<T: Copy + PartialEq>(
-    sa: &[T],
-    sb: &[T],
-    match_score: &impl Fn(T, T) -> i32,
-    start_row: usize,
-    start_col: usize,
-    max_len: usize,
-    candidates: &mut BinaryHeap<Candidate>,
-) {
-    let mut curr_score = 0;
-    let mut segment_start = 0usize;
-    let mut peak_score = 0;
-    let mut peak_idx = 0usize;
-    for i in 0..max_len {
-        let val = match_score(sa[start_col + i], sb[start_row + i]);
-        if curr_score == 0 && val <= 0 {
-            continue;
-        }
-        if curr_score == 0 {
-            segment_start = i;
-        }
-        curr_score += val;
-        if curr_score <= 0 {
-            push_candidate(
-                candidates,
-                peak_score,
-                (start_col + segment_start) as i32,
-                (start_row + segment_start) as i32,
-                (peak_idx - segment_start + 1) as i32,
-            );
-            curr_score = 0;
-            peak_score = 0;
-        } else if curr_score > peak_score {
-            peak_score = curr_score;
-            peak_idx = i;
-        }
-    }
-    push_candidate(
-        candidates,
-        peak_score,
-        (start_col + segment_start) as i32,
-        (start_row + segment_start) as i32,
-        (peak_idx - segment_start + 1) as i32,
-    );
-}
-
-fn select_top_k_generic<T: Copy + PartialEq>(
-    sa: &[T],
-    sb: &[T],
-    match_score: &impl Fn(T, T) -> i32,
-    mut candidates: BinaryHeap<Candidate>,
-    k: usize,
-    filter_overlap_a: bool,
-    filter_overlap_b: bool,
-) -> Vec<Alignment> {
-    let mut result: Vec<Alignment> = Vec::new();
-    while result.len() < k {
-        let Some(c) = candidates.pop() else { break };
-        let sa_end = c.sa_start + c.len;
-        let sb_end = c.sb_start + c.len;
-        let overlap = result.iter().any(|prev| {
-            let f = &prev.fragments[0];
-            let p_sa_end = f.sa_start + f.len;
-            let p_sb_end = f.sb_start + f.len;
-            let overlaps_a = filter_overlap_a && c.sa_start < p_sa_end && sa_end > f.sa_start;
-            let overlaps_b = filter_overlap_b && c.sb_start < p_sb_end && sb_end > f.sb_start;
-            overlaps_a || overlaps_b
-        });
-        if !overlap {
-            let mut exact = 0;
-            let mut pos = 0;
-            let mut neg = 0;
-            for i in 0..c.len {
-                let col = (c.sa_start + i) as usize;
-                let row = (c.sb_start + i) as usize;
-                if sa[col] == sb[row] {
-                    exact += 1;
-                } else if match_score(sa[col], sb[row]) > 0 {
-                    pos += 1;
-                } else {
-                    neg += 1;
-                }
-            }
-            result.push(Alignment {
-                score: c.score,
-                stats: AlignmentStats {
-                    num_exact_matches: exact,
-                    num_positive_mismatches: pos,
-                    num_negative_mismatches: neg,
-                    ..Default::default()
-                },
-                fragments: vec![Fragment {
-                    fragment_type: FragmentType::Match,
-                    sa_start: c.sa_start,
-                    sb_start: c.sb_start,
-                    len: c.len,
-                }],
-            });
-        }
-    }
-    result
-}
-
 pub fn top_k_ungapped_local_align_unicode(
     sa: &[u32],
     sb: &[u32],
@@ -1321,19 +1184,8 @@ pub fn top_k_ungapped_local_align_unicode(
     filter_overlap_a: bool,
     filter_overlap_b: bool,
 ) -> Vec<Alignment> {
-    assert!(!sa.is_empty() && !sb.is_empty(), "Input sequences cannot be empty.");
-    let sa_len = sa.len();
-    let sb_len = sb.len();
-    let mut candidates = BinaryHeap::new();
-    for start_col in 0..sa_len {
-        let max_len = std::cmp::min(sa_len - start_col, sb_len);
-        process_diagonal_generic(sa, sb, &unicode_match, 0, start_col, max_len, &mut candidates);
-    }
-    for start_row in 1..sb_len {
-        let max_len = std::cmp::min(sa_len, sb_len - start_row);
-        process_diagonal_generic(sa, sb, &unicode_match, start_row, 0, max_len, &mut candidates);
-    }
-    select_top_k_generic(sa, sb, &unicode_match, candidates, k, filter_overlap_a, filter_overlap_b)
+    let scoring = FnScoring::new(unicode_match);
+    top_k_core(sa, sb, &scoring, k, filter_overlap_a, filter_overlap_b)
 }
 
 #[cfg(test)]
