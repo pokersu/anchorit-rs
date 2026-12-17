@@ -126,8 +126,23 @@ fn estimate_bbox(location: &Location, total: usize, aln: &Alignment) -> Option<(
 /// - precise 且有 value：返回 value 覆盖的 unit，location 细化为值级
 ///   （offset → value 的 char 区间；bbox → 字符比例估算的子框）。
 /// - 否则：返回 context 覆盖的 unit（块级 location）。
-pub fn locate(prepared: &Prepared, context: &str, value: &str, precise: bool) -> Vec<Match> {
-    locate_with_coverage(prepared, context, value, precise, DEFAULT_VALUE_COVERAGE)
+/// - `fallback_to_context`：当 value 无法可靠定位（覆盖率低于阈值或无命中）时，
+///   `true` 退化为 context 的块级结果；`false` 直接返回空结果。
+pub fn locate(
+    prepared: &Prepared,
+    context: &str,
+    value: &str,
+    precise: bool,
+    fallback_to_context: bool,
+) -> Vec<Match> {
+    locate_with_coverage(
+        prepared,
+        context,
+        value,
+        precise,
+        DEFAULT_VALUE_COVERAGE,
+        fallback_to_context,
+    )
 }
 
 /// 同 [`locate`]，但值级细化的覆盖率阈值由调用方指定。
@@ -137,6 +152,7 @@ pub fn locate_with_coverage(
     value: &str,
     precise: bool,
     value_coverage: f64,
+    fallback_to_context: bool,
 ) -> Vec<Match> {
     let q = normalize_seq(context);
     let v = normalize_seq(value);
@@ -218,7 +234,11 @@ pub fn locate_with_coverage(
                 }
             }
         }
-        // Value 未达覆盖率阈值：退化为块级。
+        // Value 未达覆盖率阈值 / 无命中：value 不确定。
+        if !fallback_to_context {
+            return Vec::new();
+        }
+        // fallback_to_context=true：退化为块级。
     }
 
     // 块级：返回 context 覆盖的所有 unit。
@@ -238,4 +258,46 @@ pub fn locate_with_coverage(
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Prepared {
+        prepare_units(vec![
+            TextUnit::new("现居地：广州市", Location::Offset { start: 0, end: 7 }, 0),
+            TextUnit::new(" 电话：13800138000", Location::Offset { start: 7, end: 20 }, 1),
+        ])
+    }
+
+    #[test]
+    fn uncertain_value_falls_back_to_context_when_enabled() {
+        let p = sample();
+        let ctx = "现居地：广州市 电话：13800138000";
+        let with_fallback = locate(&p, ctx, "完全不存在的值", true, true);
+        assert_eq!(with_fallback.len(), 2);
+        let without_fallback = locate(&p, ctx, "完全不存在的值", true, false);
+        assert!(without_fallback.is_empty());
+    }
+
+    #[test]
+    fn certain_value_ignores_fallback_flag() {
+        let p = sample();
+        let ctx = "现居地：广州市 电话：13800138000";
+        let a = locate(&p, ctx, "广州市", true, true);
+        let b = locate(&p, ctx, "广州市", true, false);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a.len(), b.len());
+        assert_eq!(a[0].location, b[0].location);
+        assert_eq!(a[0].source_index, b[0].source_index);
+    }
+
+    #[test]
+    fn non_precise_or_empty_value_returns_context_regardless_of_fallback() {
+        let p = sample();
+        let ctx = "现居地：广州市 电话：13800138000";
+        assert_eq!(locate(&p, ctx, "广州市", false, false).len(), 2);
+        assert_eq!(locate(&p, ctx, "", true, false).len(), 2);
+    }
 }

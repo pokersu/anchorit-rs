@@ -139,12 +139,17 @@ fn from_match(m: locate::Match) -> LocatedUnit {
 
 /// Locate `context` (optionally with a `value` for sub-block precision) against
 /// generic units and return matching locations as a JSON array.
+///
+/// `fallback_to_context`: when the value cannot be reliably located (coverage
+/// below threshold / no hit), `true` falls back to the block-level context
+/// result; `false` returns an empty array.
 #[unsafe(no_mangle)]
 pub extern "C" fn ancorit_locate(
     units_json_ptr: *const c_char,
     context_ptr: *const c_char,
     value_ptr: *const c_char,
     precise: u8,
+    fallback_to_context: u8,
 ) -> *mut c_char {
     ffi_guard(|| {
         let (units_json, context, value) = match (
@@ -155,7 +160,14 @@ pub extern "C" fn ancorit_locate(
             (Some(u), Some(c), Some(v)) => (u, c, v),
             _ => return std::ptr::null_mut(),
         };
-        locate_impl(&units_json, &context, &value, precise != 0, locate::DEFAULT_VALUE_COVERAGE)
+        locate_impl(
+            &units_json,
+            &context,
+            &value,
+            precise != 0,
+            locate::DEFAULT_VALUE_COVERAGE,
+            fallback_to_context != 0,
+        )
     })
 }
 
@@ -167,6 +179,7 @@ pub extern "C" fn ancorit_locate_with_coverage(
     value_ptr: *const c_char,
     precise: u8,
     value_coverage: f64,
+    fallback_to_context: u8,
 ) -> *mut c_char {
     ffi_guard(|| {
         let (units_json, context, value) = match (
@@ -177,7 +190,14 @@ pub extern "C" fn ancorit_locate_with_coverage(
             (Some(u), Some(c), Some(v)) => (u, c, v),
             _ => return std::ptr::null_mut(),
         };
-        locate_impl(&units_json, &context, &value, precise != 0, value_coverage)
+        locate_impl(
+            &units_json,
+            &context,
+            &value,
+            precise != 0,
+            value_coverage,
+            fallback_to_context != 0,
+        )
     })
 }
 
@@ -187,6 +207,7 @@ fn locate_impl(
     value: &str,
     precise: bool,
     value_coverage: f64,
+    fallback_to_context: bool,
 ) -> *mut c_char {
     let units = match parse_units(units_json) {
         Some(u) => u,
@@ -197,7 +218,14 @@ fn locate_impl(
     }
 
     let prepared = locate::prepare_units(units);
-    let matches = locate::locate_with_coverage(&prepared, context, value, precise, value_coverage);
+    let matches = locate::locate_with_coverage(
+        &prepared,
+        context,
+        value,
+        precise,
+        value_coverage,
+        fallback_to_context,
+    );
     let located: Vec<LocatedUnit> = matches.into_iter().map(from_match).collect();
     json_to_c_string(&located)
 }
@@ -213,10 +241,17 @@ struct LocateQuery {
     precise: bool,
     #[serde(default = "default_value_coverage")]
     value_coverage: f64,
+    /// Value 不确定时是否退化为 context 的块级结果（省略时默认 true，保持旧行为）。
+    #[serde(default = "default_fallback_to_context")]
+    fallback_to_context: bool,
 }
 
 fn default_value_coverage() -> f64 {
     locate::DEFAULT_VALUE_COVERAGE
+}
+
+fn default_fallback_to_context() -> bool {
+    true
 }
 
 #[derive(Serialize)]
@@ -254,10 +289,17 @@ pub extern "C" fn ancorit_locate_many(
             .map(|q| LocateQueryResult {
                 context: q.context.clone(),
                 value: q.value.clone(),
-                matches: locate::locate_with_coverage(&prepared, &q.context, &q.value, q.precise, q.value_coverage)
-                    .into_iter()
-                    .map(from_match)
-                    .collect(),
+                matches: locate::locate_with_coverage(
+                    &prepared,
+                    &q.context,
+                    &q.value,
+                    q.precise,
+                    q.value_coverage,
+                    q.fallback_to_context,
+                )
+                .into_iter()
+                .map(from_match)
+                .collect(),
             })
             .collect();
 

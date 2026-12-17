@@ -100,6 +100,7 @@ fn locate(units_json: &str, context: &str, value: &str) -> Vec<Value> {
         c.as_ptr() as *const c_char,
         v.as_ptr() as *const c_char,
         1,
+        1,
     );
     if p.is_null() {
         return Vec::new();

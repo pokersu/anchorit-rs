@@ -89,6 +89,17 @@ pub fn units_to_json(units: &[TextUnit]) -> String {
 
 /// 调用 `ancorit_locate`，返回解析后的完整结果项数组（测试上下文，解析失败即 panic）。
 pub fn locate_items(units_json: &str, context: &str, value: &str, precise: u8) -> Vec<Value> {
+    locate_items_with_fallback(units_json, context, value, precise, 1)
+}
+
+/// 同 [`locate_items`]，可显式指定 `fallback_to_context`。
+pub fn locate_items_with_fallback(
+    units_json: &str,
+    context: &str,
+    value: &str,
+    precise: u8,
+    fallback_to_context: u8,
+) -> Vec<Value> {
     let u = CString::new(units_json).unwrap();
     let c = CString::new(context).unwrap();
     let v = CString::new(value).unwrap();
@@ -97,6 +108,7 @@ pub fn locate_items(units_json: &str, context: &str, value: &str, precise: u8) -
         c.as_ptr() as *const c_char,
         v.as_ptr() as *const c_char,
         precise,
+        fallback_to_context,
     );
     assert!(!p.is_null(), "ancorit_locate 返回 null");
     let s = unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned();

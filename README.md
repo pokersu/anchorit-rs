@@ -572,7 +572,8 @@ resolve::resolve_quote(markdown, spans, quote) // 引用对应哪些 bbox
 
 ```c
 char* ancorit_annotate(const char* markdown, const char* units_json);
-char* ancorit_locate(const char* units_json, const char* context, const char* value, uint8_t precise);
+char* ancorit_locate(const char* units_json, const char* context, const char* value, uint8_t precise, uint8_t fallback_to_context);
+char* ancorit_locate_with_coverage(const char* units_json, const char* context, const char* value, uint8_t precise, double value_coverage, uint8_t fallback_to_context);
 char* ancorit_locate_many(const char* units_json, const char* queries_json);
 void  ancorit_free(char* s);
 ```
@@ -1063,11 +1064,13 @@ value_right = 52 + 0.1111 × 366 = 93   （宽度约 17px）
 | precise | value | 返回 |
 |---|---|---|
 | true | 非空且完整落在某 unit | value 的精确子框（单个） |
-| true | 非空但跨 unit | 退化：context 覆盖的块级 bbox |
+| true | 非空但不确定（覆盖率不足 / 跨 unit / 无命中） | `fallback_to_context=true`：退化返回 context 覆盖的块级 bbox；`false`：返回空结果 |
 | true | 空 | context 覆盖的块级 bbox |
 | false | 任意 | context 覆盖的块级 bbox（不做估算） |
 
-批量接口（`ancorit_locate_many`）的每个 query 也有独立的 `precise` 字段，默认 false。
+批量接口（`ancorit_locate_many`）的每个 query 也有独立的 `precise` 字段（默认 false）
+和 `fallback_to_context` 字段（默认 true，保持旧行为；显式传 false 时 value 不确定
+则返回空 matches 数组）。
 
 每个结果都带 **`coverage`** 字段（匹配分数 ÷ 目标归一化长度，0~1）：块级结果是
 context 的覆盖率，精确子框是 value 的覆盖率。调用方可据此设置信度阈值（如

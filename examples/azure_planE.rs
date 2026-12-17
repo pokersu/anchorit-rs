@@ -72,7 +72,7 @@ fn locate(units_json: &str, context: &str, value: &str, precise: u8) -> String {
     let u = CString::new(units_json).unwrap();
     let c = CString::new(context).unwrap();
     let v = CString::new(value).unwrap();
-    let p = ancorit_locate(u.as_ptr() as *const c_char, c.as_ptr() as *const c_char, v.as_ptr() as *const c_char, precise);
+    let p = ancorit_locate(u.as_ptr() as *const c_char, c.as_ptr() as *const c_char, v.as_ptr() as *const c_char, precise, 1);
     if p.is_null() { return "null".into(); }
     let s = unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned();
     unsafe { ancorit_free(p) };
