@@ -53,10 +53,12 @@ fn short_value_prefers_exact_unit_over_prefix() {
 }
 
 #[test]
-fn repeated_numeric_value_returns_all_exact_cells() {
+fn repeated_numeric_value_is_ambiguous() {
     let p = table();
-    // "100" 在 row1 的 q1/q2/q3 三列整串相同，应返回全部三个。
-    assert_eq!(idxs(&locate(&p, R1, "100", true, false)), vec![9, 10, 11]);
+    // "100" 在 q1/q2/q3 三列整串相同 → 歧义，不返回候选。
+    assert_eq!(idxs(&locate(&p, R1, "100", true, false)), Vec::<i32>::new());
+    // fallback=true：退化成 context 块级（row1 整行）。
+    assert_eq!(idxs(&locate(&p, R1, "100", true, true)), vec![7, 8, 9, 10, 11, 12, 13]);
 }
 
 #[test]
@@ -75,17 +77,19 @@ fn thousands_separator_value() {
 #[test]
 fn all_zero_row() {
     let p = table();
-    // row2 的 5 个数字列全是 "0"。
-    // 已知限制：context 末尾的连续重复值会被 local-align 裁掉，因此 total 列
-    // （c6, idx=20）的 "0" 未命中，当前只返回前 4 个。
-    assert_eq!(idxs(&locate(&p, R2, "0", true, false)), vec![16, 17, 18, 19]);
+    // row2 的 5 个数字列全是 "0" → 歧义，不返回候选。
+    assert_eq!(idxs(&locate(&p, R2, "0", true, false)), Vec::<i32>::new());
+    // fallback=true：退化成 context 块级。
+    // 已知限制：local-align 裁掉 context 末尾连续重复值，total 列（idx=20）未被覆盖。
+    assert_eq!(idxs(&locate(&p, R2, "0", true, true)), vec![14, 15, 16, 17, 18, 19]);
 }
 
 #[test]
-fn repeated_negative_value_returns_all_exact_cells() {
+fn repeated_negative_value_is_ambiguous() {
     let p = table();
-    // "-300" 在 row3 的 q1/q3 两列整串相同（含负号），应返回两个。
-    assert_eq!(idxs(&locate(&p, R3, "-300", true, false)), vec![23, 25]);
+    // "-300" 在 q1/q3 两列整串相同 → 歧义，不返回候选。
+    assert_eq!(idxs(&locate(&p, R3, "-300", true, false)), Vec::<i32>::new());
+    assert_eq!(idxs(&locate(&p, R3, "-300", true, true)), vec![21, 22, 23, 24, 25, 26, 27]);
 }
 
 #[test]
@@ -107,10 +111,11 @@ fn total_value() {
 }
 
 #[test]
-fn repeated_single_digit_value() {
+fn repeated_single_digit_value_is_ambiguous() {
     let p = table();
-    // "7" 在 row4 的 q1/q2 两列整串相同；"70"/"700" 不等，不应混入。
-    assert_eq!(idxs(&locate(&p, R4, "7", true, false)), vec![30, 31]);
+    // "7" 在 q1/q2 两列整串相同 → 歧义，不返回候选。
+    assert_eq!(idxs(&locate(&p, R4, "7", true, false)), Vec::<i32>::new());
+    assert_eq!(idxs(&locate(&p, R4, "7", true, true)), vec![28, 29, 30, 31, 32, 33, 34]);
 }
 
 #[test]
@@ -120,8 +125,9 @@ fn thousands_separator_value_3() {
 }
 
 #[test]
-fn all_same_value_row() {
+fn all_same_value_row_is_ambiguous() {
     let p = table();
-    // row5 五列全是 "999"，应返回全部五个。
-    assert_eq!(idxs(&locate(&p, R5, "999", true, false)), vec![37, 38, 39, 40, 41]);
+    // row5 五列全是 "999" → 歧义，不返回候选。
+    assert_eq!(idxs(&locate(&p, R5, "999", true, false)), Vec::<i32>::new());
+    assert_eq!(idxs(&locate(&p, R5, "999", true, true)), vec![35, 36, 37, 38, 39, 40, 41]);
 }

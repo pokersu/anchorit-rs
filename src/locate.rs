@@ -213,17 +213,20 @@ fn locate_value(
     if val_coverage < value_coverage {
         return None;
     }
-
-    // 第 1 层：原文完整相等（trim 两端空白 + lowercase，保留负号/小数点/千分位）。
     let raw = raw_exact_units(prepared, start, end, value);
-    if !raw.is_empty() {
+    if raw.len() == 1 {
         return Some(raw);
     }
+    if raw.len() > 1 {
+        return None;
+    }
 
-    // 第 2 层：归一化完整匹配（整串相等优先）。
     let exact = exact_value_units(prepared, start, end, value, v);
-    if !exact.is_empty() {
+    if exact.len() == 1 {
         return Some(exact);
+    }
+    if exact.len() > 1 {
+        return None;
     }
 
     let v_start = start + val_aln.a_start() as usize;
