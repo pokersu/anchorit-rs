@@ -101,14 +101,16 @@ pub fn locate_items_with_fallback(
     fallback_to_context: u8,
 ) -> Vec<Value> {
     let u = CString::new(units_json).unwrap();
-    let c = CString::new(context).unwrap();
-    let v = CString::new(value).unwrap();
+    let query_json = serde_json::json!({
+        "context": context,
+        "value": value,
+        "precise": precise != 0,
+        "fallback_to_context": fallback_to_context != 0,
+    });
+    let q = CString::new(query_json.to_string()).unwrap();
     let p = ancorit_locate(
         u.as_ptr() as *const c_char,
-        c.as_ptr() as *const c_char,
-        v.as_ptr() as *const c_char,
-        precise,
-        fallback_to_context,
+        q.as_ptr() as *const c_char,
     );
     assert!(!p.is_null(), "ancorit_locate 返回 null");
     let s = unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned();

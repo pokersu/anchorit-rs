@@ -137,101 +137,45 @@ fn from_match(m: locate::Match) -> LocatedUnit {
 // ancorit_locate / ancorit_locate_many
 // ---------------------------------------------------------------------
 
-/// Locate `context` (optionally with a `value` for sub-block precision) against
-/// generic units and return matching locations as a JSON array.
+/// Locate a single query against generic units and return matching locations as
+/// a JSON array.
 ///
-/// `fallback_to_context`: when the value cannot be reliably located (coverage
-/// below threshold / no hit), `true` falls back to the block-level context
-/// result; `false` returns an empty array.
+/// `query_json` is a single query object with optional fields:
+/// `{"context","value","precise","value_coverage","fallback_to_context"}`.
+/// Only `context` is required.
 #[unsafe(no_mangle)]
 pub extern "C" fn ancorit_locate(
     units_json_ptr: *const c_char,
-    context_ptr: *const c_char,
-    value_ptr: *const c_char,
-    precise: u8,
-    fallback_to_context: u8,
+    query_json_ptr: *const c_char,
 ) -> *mut c_char {
     ffi_guard(|| {
-        let (units_json, context, value) = match (
+        let (units_json, query_json) = match (
             unsafe { cstr_to_string(units_json_ptr) },
-            unsafe { cstr_to_string(context_ptr) },
-            unsafe { cstr_to_string(value_ptr) },
+            unsafe { cstr_to_string(query_json_ptr) },
         ) {
-            (Some(u), Some(c), Some(v)) => (u, c, v),
+            (Some(u), Some(q)) => (u, q),
             _ => return std::ptr::null_mut(),
         };
-        locate_impl(
-            &units_json,
-            &context,
-            &value,
-            precise != 0,
-            locate::DEFAULT_VALUE_COVERAGE,
-            fallback_to_context != 0,
-        )
+        let units = match parse_units(&units_json) {
+            Some(u) => u,
+            None => return std::ptr::null_mut(),
+        };
+        if units.is_empty() {
+            return std::ptr::null_mut();
+        }
+        let query: LocateQuery = match serde_json::from_str(&query_json) {
+            Ok(q) => q,
+            Err(_) => return std::ptr::null_mut(),
+        };
+
+        let prepared = locate::prepare_units(units);
+        json_to_c_string(&run_query(&prepared, &query))
     })
 }
 
-/// Like [`ancorit_locate`], but with an explicit value-coverage threshold.
-#[unsafe(no_mangle)]
-pub extern "C" fn ancorit_locate_with_coverage(
-    units_json_ptr: *const c_char,
-    context_ptr: *const c_char,
-    value_ptr: *const c_char,
-    precise: u8,
-    value_coverage: f64,
-    fallback_to_context: u8,
-) -> *mut c_char {
-    ffi_guard(|| {
-        let (units_json, context, value) = match (
-            unsafe { cstr_to_string(units_json_ptr) },
-            unsafe { cstr_to_string(context_ptr) },
-            unsafe { cstr_to_string(value_ptr) },
-        ) {
-            (Some(u), Some(c), Some(v)) => (u, c, v),
-            _ => return std::ptr::null_mut(),
-        };
-        locate_impl(
-            &units_json,
-            &context,
-            &value,
-            precise != 0,
-            value_coverage,
-            fallback_to_context != 0,
-        )
-    })
-}
-
-fn locate_impl(
-    units_json: &str,
-    context: &str,
-    value: &str,
-    precise: bool,
-    value_coverage: f64,
-    fallback_to_context: bool,
-) -> *mut c_char {
-    let units = match parse_units(units_json) {
-        Some(u) => u,
-        None => return std::ptr::null_mut(),
-    };
-    if units.is_empty() {
-        return std::ptr::null_mut();
-    }
-
-    let prepared = locate::prepare_units(units);
-    let matches = locate::locate_with_coverage(
-        &prepared,
-        context,
-        value,
-        precise,
-        value_coverage,
-        fallback_to_context,
-    );
-    let located: Vec<LocatedUnit> = matches.into_iter().map(from_match).collect();
-    json_to_c_string(&located)
-}
-
-/// Batch locate: `[{"context","value"}]` against generic units (units are
-/// normalized once and reused across all queries).
+/// A single locate query, shared by `ancorit_locate` (single object) and
+/// `ancorit_locate_many` (array of objects). Only `context` is required;
+/// `value`, `precise`, `value_coverage`, `fallback_to_context` are all optional.
 #[derive(Deserialize)]
 struct LocateQuery {
     context: String,
@@ -259,6 +203,19 @@ struct LocateQueryResult {
     context: String,
     value: String,
     matches: Vec<LocatedUnit>,
+}
+
+/// 执行一个 query：prepared + query → wire 格式的匹配列表。
+fn run_query(prepared: &locate::Prepared, q: &LocateQuery) -> Vec<LocatedUnit> {
+    let matches = locate::locate_with_coverage(
+        prepared,
+        &q.context,
+        &q.value,
+        q.precise,
+        q.value_coverage,
+        q.fallback_to_context,
+    );
+    matches.into_iter().map(from_match).collect()
 }
 
 #[unsafe(no_mangle)]
@@ -289,17 +246,7 @@ pub extern "C" fn ancorit_locate_many(
             .map(|q| LocateQueryResult {
                 context: q.context.clone(),
                 value: q.value.clone(),
-                matches: locate::locate_with_coverage(
-                    &prepared,
-                    &q.context,
-                    &q.value,
-                    q.precise,
-                    q.value_coverage,
-                    q.fallback_to_context,
-                )
-                .into_iter()
-                .map(from_match)
-                .collect(),
+                matches: run_query(&prepared, q),
             })
             .collect();
 

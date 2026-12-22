@@ -93,15 +93,13 @@ fn units_to_json(units: &[TextUnit]) -> String {
 
 fn locate(units_json: &str, context: &str, value: &str) -> Vec<Value> {
     let u = CString::new(units_json).unwrap();
-    let c = CString::new(context).unwrap();
-    let v = CString::new(value).unwrap();
-    let p = ancorit_locate(
-        u.as_ptr() as *const c_char,
-        c.as_ptr() as *const c_char,
-        v.as_ptr() as *const c_char,
-        1,
-        1,
-    );
+    let query_json = serde_json::json!({
+        "context": context,
+        "value": value,
+        "precise": true,
+    });
+    let q = CString::new(query_json.to_string()).unwrap();
+    let p = ancorit_locate(u.as_ptr() as *const c_char, q.as_ptr() as *const c_char);
     if p.is_null() {
         return Vec::new();
     }
