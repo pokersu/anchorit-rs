@@ -214,7 +214,13 @@ fn locate_value(
         return None;
     }
 
-    // 整串相等优先：避免靠后 tie 把短 value 锚到「以 value 开头」的相邻字段。
+    // 第 1 层：原文完整相等（trim 两端空白 + lowercase，保留负号/小数点/千分位）。
+    let raw = raw_exact_units(prepared, start, end, value);
+    if !raw.is_empty() {
+        return Some(raw);
+    }
+
+    // 第 2 层：归一化完整匹配（整串相等优先）。
     let exact = exact_value_units(prepared, start, end, value, v);
     if !exact.is_empty() {
         return Some(exact);
@@ -225,6 +231,62 @@ fn locate_value(
     let cov = (val_coverage * 1000.0).round() / 1000.0;
     let matches = build_value_matches(prepared, v_start, v_end, v, val_aln.score, cov);
     if matches.is_empty() { None } else { Some(matches) }
+}
+
+/// context 覆盖范围内，原文完整相等（trim 两端空白 + ASCII lowercase，保留
+/// 负号/小数点/千分位等标点）的 unit 的命中（第一优先级）。
+///
+/// 与 [`exact_value_units`] 的区别：这里不经过 strict 归一化，直接比较原文，
+/// 因此能区分「42」与「-42」、「4,200.000」与「-4,200.000」这类归一化会丢失
+/// 符号/格式信息的差异。忽略空白只用于比较；命中的 location 仍按 value 在原文
+/// 中的精确区间细化（Offset → char 区间、BBox → 字符比例子框），不包含两端空白。
+fn raw_exact_units(
+    prepared: &Prepared,
+    start: usize,
+    end: usize,
+    value: &str,
+) -> Vec<Match> {
+    let target = value.trim().to_ascii_lowercase();
+    if target.is_empty() {
+        return Vec::new();
+    }
+    let mut result = Vec::new();
+    for nu in overlapping_units(prepared, start, end) {
+        let text = &nu.unit.text;
+        let trimmed = text.trim();
+        if trimmed.to_ascii_lowercase() != target {
+            continue;
+        }
+        // value 在 unit 原文中的 char 区间（剥离两端空白）。
+        let lead_chars = text[..text.len() - text.trim_start().len()].chars().count();
+        let val_chars = trimmed.chars().count();
+
+        let mut location = nu.unit.location.clone();
+        match &mut location {
+            Location::Offset { start: os, end: oe } => {
+                *os = lead_chars;
+                *oe = lead_chars + val_chars;
+            }
+            Location::BBox { left, right, .. } => {
+                let total = text.chars().count().max(1) as f64;
+                let s = lead_chars as f64 / total;
+                let e = (lead_chars + val_chars) as f64 / total;
+                let width = (*right - *left) as f64;
+                let l = *left as f64;
+                *left = (l + s * width).round() as i32;
+                *right = (l + e * width).round() as i32;
+            }
+            _ => { /* Cell/Time/Selector：整个 unit，无子区间 */ }
+        }
+        result.push(Match {
+            location,
+            source_index: nu.unit.source_index,
+            text: text.clone(),
+            score: val_chars as i32,
+            coverage: 1.0,
+        });
+    }
+    result
 }
 
 /// 剥掉 `a` 的前导空格后是否等于 `b`（负数/货币符号等前导 fold 场景）。
@@ -423,5 +485,44 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].source_index, 2);
         assert_eq!(hits[0].coverage, 1.0);
+    }
+
+    #[test]
+    fn raw_exact_ignores_surrounding_whitespace() {
+        // unit 原文尾随空格、value 大小写不同，原文完整相等（trim+lowercase）应命中。
+        let p = prepare_units(vec![
+            TextUnit::new("Silver ", Location::Offset { start: 0, end: 7 }, 0),
+        ]);
+        let hits = locate(&p, "Silver", "silver", true, false);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source_index, 0);
+        assert_eq!(hits[0].text, "Silver ");
+        assert_eq!(hits[0].coverage, 1.0);
+        // 返回的 Offset 应精确到 value（不含尾随空格）。
+        assert_eq!(hits[0].location, Location::Offset { start: 0, end: 6 });
+    }
+
+    #[test]
+    fn raw_exact_distinguishes_sign() {
+        // 「42」与「-42」应能区分：value=42 只命中前者。
+        let p = prepare_units(vec![
+            TextUnit::new("42", Location::Offset { start: 0, end: 2 }, 0),
+            TextUnit::new("-42", Location::Offset { start: 2, end: 5 }, 1),
+        ]);
+        let hits = locate(&p, "42 -42", "42", true, false);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source_index, 0);
+    }
+
+    #[test]
+    fn raw_exact_distinguishes_thousands_and_decimal() {
+        // 「4,200.000」与「-4,200.000」应能区分。
+        let p = prepare_units(vec![
+            TextUnit::new("4,200.000", Location::Offset { start: 0, end: 9 }, 0),
+            TextUnit::new("-4,200.000", Location::Offset { start: 9, end: 19 }, 1),
+        ]);
+        let hits = locate(&p, "4,200.000 -4,200.000", "4,200.000", true, false);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source_index, 0);
     }
 }
