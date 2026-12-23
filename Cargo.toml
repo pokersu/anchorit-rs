@@ -7,29 +7,17 @@ description = "Method-level Rust port of anchorite's OCR-to-Markdown anchoring (
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# The demo binary needs the full-document pipeline; gate it on `annotate` so
-# `--no-default-features --features ffi` (locate-only) still builds cleanly.
-[[bin]]
-name = "anchorit-rs"
-path = "src/main.rs"
-required-features = ["annotate"]
-
 [dependencies]
 unicode-normalization = "0.1"
 unicode_categories = "0.1"
 regex = "1"
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
-scraper = { version = "0.20", optional = true }
-ego-tree = { version = "0.6", optional = true }
 rayon = { version = "1", optional = true }
 
 [features]
 default = ["annotate", "ffi"]
-# Backend parsers (visual/time/cell/tree/plain) need serde_json.
-backend = ["dep:scraper", "dep:ego-tree", "dep:serde_json"]
 # Full-document alignment + annotation (engine/annotate/resolve/range_ops).
-# serde_json is pulled in for the demo binary (src/main.rs).
 annotate = ["dep:serde_json"]
 # FFI export layer (ancorit_locate always available; ancorit_annotate
 # additionally requires `annotate`).

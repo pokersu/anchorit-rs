@@ -7,9 +7,9 @@
 //! `unit.text`; the `Location` (BBox / Time / Cell / Selector / Offset) is
 //! opaque to the aligner and is simply handed back when a unit matches.
 
-use anchorit_rs::alignment::local_align_unicode;
+use anchorit_rs::core::alignment::local_align_unicode;
 use anchorit_rs::model::{Location, TextUnit};
-use anchorit_rs::normalize::{strict, trim};
+use anchorit_rs::core::normalize::{strict, trim};
 
 /// Normalize text into a code-point sequence for alignment.
 fn cps(text: &str) -> Vec<u32> {

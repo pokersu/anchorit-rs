@@ -1,6 +1,6 @@
 //! Diagnostic: print top-2 ungapped HSPs for representative anchors.
-use anchorit_rs::alignment::top_k_ungapped_local_align_unicode;
-use anchorit_rs::normalize::{strict, trim};
+use anchorit_rs::core::alignment::top_k_ungapped_local_align_unicode;
+use anchorit_rs::core::normalize::{strict, trim};
 use serde_json::Value;
 use std::fs;
 

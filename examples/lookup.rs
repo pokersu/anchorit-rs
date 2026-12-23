@@ -1,9 +1,9 @@
 //! Look up a single LLM-extracted value against the OCR JSON and return its bbox.
 //!
 //! Usage: cargo run --example lookup -- <ocr.json> <query-text>
-use anchorit_rs::alignment::local_align_unicode;
+use anchorit_rs::core::alignment::local_align_unicode;
 use anchorit_rs::model::{Location, TextUnit};
-use anchorit_rs::normalize::{strict, trim};
+use anchorit_rs::core::normalize::{strict, trim};
 use serde_json::Value;
 use std::fs;
 

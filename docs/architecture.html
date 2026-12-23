@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>anchorit-rs 完整说明文档</title>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #1f2937; --accent: #2563eb; --muted: #6b7280;
+    --border: #e5e7eb; --code-bg: #f3f4f6;
+    --callout-bg: #eff6ff; --callout-border: #bfdbfe;
+    --warn-bg: #fffbeb; --warn-border: #fde68a;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; line-height:1.7; color:var(--fg); background:var(--bg); font-size:15px; }
+  .wrap { max-width:980px; margin:0 auto; padding:32px 24px 80px; }
+  header { border-bottom:2px solid var(--accent); padding-bottom:16px; margin-bottom:24px; }
+  h1 { font-size:28px; margin:0 0 8px; }
+  h1 .sub { font-size:15px; color:var(--muted); font-weight:normal; display:block; margin-top:6px; }
+  h2 { font-size:22px; margin:48px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--border); }
+  h3 { font-size:18px; margin:28px 0 8px; color:#111827; }
+  p { margin:10px 0; }
+  ul, ol { margin:8px 0; padding-left:24px; }
+  li { margin:4px 0; }
+  code { background:var(--code-bg); padding:1px 6px; border-radius:4px; font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace; font-size:13px; }
+  pre { background:#1f2937; color:#f3f4f6; padding:14px 16px; border-radius:8px; overflow-x:auto; font-size:13px; line-height:1.55; }
+  pre code { background:none; color:inherit; padding:0; }
+  .toc { background:var(--code-bg); border:1px solid var(--border); border-radius:8px; padding:16px 20px; }
+  .toc a { color:var(--accent); text-decoration:none; }
+  .toc a:hover { text-decoration:underline; }
+  .toc ol { margin:0; }
+  .callout { background:var(--callout-bg); border-left:4px solid var(--callout-border); padding:12px 16px; border-radius:0 6px 6px 0; margin:16px 0; }
+  .warn { background:var(--warn-bg); border-left:4px solid var(--warn-border); padding:12px 16px; border-radius:0 6px 6px 0; margin:16px 0; }
+  .step { border:1px solid var(--border); border-radius:8px; padding:14px 18px; margin:14px 0; background:#fff; }
+  .step .num { display:inline-block; background:var(--accent); color:#fff; border-radius:50%; width:24px; height:24px; text-align:center; line-height:24px; font-size:13px; margin-right:8px; font-weight:bold; }
+  table { border-collapse:collapse; width:100%; margin:14px 0; background:#fff; }
+  th, td { border:1px solid var(--border); padding:8px 12px; text-align:left; vertical-align:top; }
+  th { background:var(--code-bg); font-weight:600; }
+  .tag { display:inline-block; background:#eef2ff; color:#3730a3; border-radius:4px; padding:0 8px; font-size:12px; font-family:monospace; }
+  footer { margin-top:64px; color:var(--muted); font-size:13px; border-top:1px solid var(--border); padding-top:16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>anchorit-rs 完整说明文档
+    <span class="sub">OCR 文本坐标锚定 Rust 库 · 定位（locate）与标注（annotate）双业务线</span>
+  </h1>
+</header>
+
+<div class="toc">
+  <strong>目录</strong>
+  <ol>
+    <li><a href="#overview">项目概览</a></li>
+    <li><a href="#layout">代码结构</a></li>
+    <li><a href="#model">数据模型</a></li>
+    <li><a href="#core">核心层 core（算法原语）</a></li>
+    <li><a href="#locate">定位线 locate（文本 → 坐标）</a></li>
+    <li><a href="#annotate">标注线 annotate（坐标 → 文本）</a></li>
+    <li><a href="#ffi">FFI 导出层</a></li>
+    <li><a href="#details">关键细节与陷阱</a></li>
+    <li><a href="#parity">与原 Python 库（anchorite）的差异</a></li>
+  </ol>
+</div>
+
+<h2 id="overview">1. 项目概览</h2>
+<p><code>anchorit-rs</code> 是一个 Rust 库，实现两条互补的业务线：</p>
+<div class="callout">
+  <strong>两条业务线：</strong>
+  <ul>
+    <li><strong>定位线（locate）</strong>：文本 → 坐标。给定一段 LLM 抽取的 <code>context</code> 和 <code>value</code>，把它们锚回原始 OCR 的坐标（bbox / cell / time / selector / offset）。</li>
+    <li><strong>标注线（annotate）</strong>：坐标 → 文本。把带坐标的 OCR units 对齐到 LLM 生成的 Markdown，并在 Markdown 里注入坐标标签。</li>
+  </ul>
+  两条线共享底层 <strong>core</strong>（归一化 + 序列编码 + 对齐算法），方向正好相反。
+</div>
+
+<h2 id="layout">2. 代码结构</h2>
+<pre><code>src/
+├── core/              算法核心层（两条线共享）
+│   ├── mod.rs
+│   ├── alignment.rs   对齐引擎（Smith-Waterman / Gotoh，1503 行）
+│   ├── normalize.rs   文本归一化（NFKD、小写、标点折叠）
+│   └── sequence.rs    序列编码（ASCII 字节 / Unicode 码点）
+│
+├── locate/            定位线（文本 → 坐标）
+│   └── mod.rs         定位核心（531 行）
+│
+├── annotate/          标注线（坐标 → 文本，feature: annotate）
+│   ├── mod.rs
+│   ├── engine.rs      迭代式全文对齐（592 行）
+│   ├── annotate.rs    坐标注入/移除 + Location 编解码
+│   ├── resolve.rs     引文解析回源
+│   ├── range_ops.rs   区间运算
+│   └── markdown.rs    Markdown 分段
+│
+├── model.rs           数据模型（共享）
+├── ffi.rs             C ABI 导出
+└── lib.rs             入口
+</code></pre>
+
+<p>依赖关系（单向、无循环）：</p>
+<pre><code>core（对齐算法）→ 被 locate / annotate 两条线复用
+locate / annotate  → 被 ffi 导出
+model              → 被所有层引用（数据结构）</code></pre>
+
+<h2 id="model">3. 数据模型（model.rs）</h2>
+<h3>3.1 Location —— 五种结构维度</h3>
+<table>
+  <tr><th>变体</th><th>字段</th><th>适用场景</th></tr>
+  <tr><td><code>Time</code></td><td><code>start_ms</code>, <code>end_ms</code></td><td>音频/视频/字幕时间戳（毫秒）</td></tr>
+  <tr><td><code>BBox</code></td><td><code>top, left, bottom, right</code></td><td>PDF/图片 OCR 视觉框（0–1000 归一化）</td></tr>
+  <tr><td><code>Cell</code></td><td><code>sheet, row, col, end_row, end_col</code></td><td>电子表格单元格/合并区域（0 起始，半开区间）</td></tr>
+  <tr><td><code>Selector</code></td><td><code>selector</code></td><td>树结构节点路径（CSS selector / XPath）</td></tr>
+  <tr><td><code>Offset</code></td><td><code>start, end</code></td><td>纯文本字符偏移区间</td></tr>
+</table>
+
+<h3>3.2 TextUnit / Match</h3>
+<pre><code>pub struct TextUnit {
+    pub text: String,        // 片段文本
+    pub location: Location,  // 位置
+    pub source_index: i32,   // 阅读顺序序号（全局唯一）
+}
+
+pub struct Match {
+    pub location: Location,   // 命中的位置
+    pub source_index: i32,    // 命中的 unit 序号
+    pub text: String,         // unit 原始文本
+    pub score: i32,           // 对齐分数
+    pub coverage: f64,        // 匹配覆盖率（0.0 ~ 1.0）
+}</code></pre>
+
+<h2 id="core">4. 核心层 core（算法原语）</h2>
+<p>这是两条业务线共享的底层算法，无业务语义，可独立复用。</p>
+
+<h3>4.1 normalize.rs —— 归一化</h3>
+<p><code>strict</code>（严格归一化，默认）：每个字符做 NFKD 分解 → ASCII 小写 → 保留字母数字 → 标点/空白折叠成单个空格 → 组合记号零宽。</p>
+<pre><code>strict("Hello,  World!")   → "hello world "
+strict("Töpf")             → "topf"
+strict("²")                → "2"
+strict("你好世界")          → "你好世界"    // 中文原样保留</code></pre>
+<p>关键：返回的 <code>NormalizedText</code> 带 <code>source_map</code>（归一化字符 → 原文字节偏移），用于把定位结果映射回原始文本。</p>
+
+<h3>4.2 sequence.rs —— 序列编码</h3>
+<p>归一化文本编码成 <code>Seq</code>：纯 ASCII 走稠密字节路径（字母表索引，一个字节），含非 ASCII 走 Unicode 码点路径。对齐时按 ASCII/Unicode 分派。</p>
+
+<h3>4.3 alignment.rs —— 对齐引擎</h3>
+<p>Smith-Waterman 局部对齐 + Gotoh 仿射 gap（gap_open = gap_extend = -2）。</p>
+<ul>
+  <li><code>Alignment</code>：score + stats + fragments。</li>
+  <li><code>Fragment</code>：Match / AGap / BGap，记录 B↔A 逐段对应（<code>sa_start</code>/<code>sb_start</code>/<code>len</code>）。</li>
+  <li>2-bit 方向矩阵记录回溯方向，空间是普通矩阵的 1/16。</li>
+</ul>
+<div class="warn"><strong>注意：</strong>Match 段包含"错配"（mismatch 也走对角线），所以 fragments 的 Match 段不保证逐字符相等。</div>
+
+<h2 id="locate">5. 定位线 locate（文本 → 坐标）</h2>
+<p>定位一个查询分两个阶段：<strong>context 对齐全文</strong> → <strong>value 在 context 范围内定位</strong>。</p>
+
+<h3>5.1 prepare_units —— 预处理</h3>
+<div class="step"><span class="num">1</span><strong>排序</strong>：按 <code>source_index</code> 升序。</div>
+<div class="step"><span class="num">2</span><strong>逐 unit 归一化</strong>（<code>normalize_unit_with_map</code>）：strict 归一化 + 前导 fold 处理（负号/货币符号开头时补 synthetic 前导空格）。</div>
+<div class="step"><span class="num">3</span><strong>拼接 full</strong>：直接拼接，<strong>不注入分隔符</strong>（空格由适配器编码在 unit text 里）。</div>
+<div class="step"><span class="num">4</span><strong>去尾空格</strong>。</div>
+
+<h3>5.2 locate_with_coverage —— 主流程</h3>
+<pre><code>q = normalize(context);  v = normalize(value)
+aln = align(full, q)               // context 对齐全文 → [start, end)
+if precise && !v.is_empty():
+    if let Some(m) = locate_value(start, end, value, v):
+        return m                   // 精确命中
+    if !fallback_to_context: return []
+// 块级：context 覆盖的所有 unit
+build_block_matches(start, end)</code></pre>
+
+<h3>5.3 locate_value —— value 三层定位</h3>
+<div class="step"><span class="num">1</span><strong>原文完整相等（raw_exact_units）</strong>
+  <p>不经过 strict，直接比较原文：<code>trim(unit.text).to_ascii_lowercase() == trim(value).to_ascii_lowercase()</code>。保留负号/小数点/千分位，能区分 <code>42</code>/<code>-42</code>、<code>4,200.000</code>/<code>-4,200.000</code>。</p>
+</div>
+<div class="step"><span class="num">2</span><strong>归一化整串相等（exact_value_units）</strong>
+  <p>unit 的 seq == value 的 seq。value 以负号开头时剥前导空格比较，否则严格相等。</p>
+</div>
+<div class="step"><span class="num">3</span><strong>模糊对齐（build_value_matches）</strong>
+  <p>value 在 context 切片内局部对齐，命中覆盖的所有 unit（处理跨 unit 命中，如 陈翔 → 陈+翔）。</p>
+</div>
+
+<p><strong>结果判定：</strong>1 个命中 → 精确；≥2 个（第 1、2 层完整相等候选）→ 歧义（交给 fallback）；0 个 → 下一层。第 3 层跨 unit 命中不算歧义。</p>
+
+<h3>5.4 歧义退化（fallback_to_context）</h3>
+<table>
+  <tr><th>场景</th><th>true</th><th>false</th></tr>
+  <tr><td>精确命中</td><td>返回精确结果</td><td>返回精确结果</td></tr>
+  <tr><td>歧义（候选 ≥2）</td><td>退化为块级</td><td>返回空</td></tr>
+  <tr><td>失败（无命中）</td><td>退化为块级</td><td>返回空</td></tr>
+</table>
+<p>语义：<strong>能精确唯一 → 精确结果；不能（失败或歧义）→ 用 context 块级</strong>，诚实降级，不返回误导性的多候选。</p>
+
+<h2 id="annotate">6. 标注线 annotate（坐标 → 文本）</h2>
+<p>把 OCR units 对齐到 Markdown 全文，并注入坐标标签。5 个模块协作：</p>
+<table>
+  <tr><th>模块</th><th>职责</th></tr>
+  <tr><td><code>markdown.rs</code></td><td>Markdown 分段（句子切分，识别缩写/上标/页码标记）</td></tr>
+  <tr><td><code>engine.rs</code></td><td>迭代式全文对齐（多轮 Smith-Waterman + top-k 候选 + 覆盖分配去重）</td></tr>
+  <tr><td><code>resolve.rs</code></td><td>引文解析（quote grounding、定位回源）</td></tr>
+  <tr><td><code>range_ops.rs</code></td><td>区间运算（并/交/差）</td></tr>
+  <tr><td><code>annotate.rs</code></td><td>坐标注入/移除（<code>&lt;span data-bbox&gt;</code>）+ Location 编解码</td></tr>
+</table>
+
+<h2 id="ffi">7. FFI 导出层（ffi.rs）</h2>
+<p>4 个 C ABI 符号，供 Java（FFM/JNI）调用：</p>
+<table>
+  <tr><th>函数</th><th>签名</th><th>作用</th></tr>
+  <tr><td><code>ancorit_annotate</code></td><td><code>(markdown, units) → *c_char</code></td><td>标注 Markdown</td></tr>
+  <tr><td><code>ancorit_locate</code></td><td><code>(units_json, query_json) → *c_char</code></td><td>单个定位（query 是 JSON 对象）</td></tr>
+  <tr><td><code>ancorit_locate_many</code></td><td><code>(units_json, queries_json) → *c_char</code></td><td>批量定位（rayon 并行）</td></tr>
+  <tr><td><code>ancorit_free</code></td><td><code>(ptr)</code></td><td>释放返回的 C 字符串</td></tr>
+</table>
+
+<p>query JSON（只有 <code>context</code> 必填）：</p>
+<pre><code>{
+  "context": "jason jason is a coder 100 100 100 -50 1,200",
+  "value": "jason",
+  "precise": true,
+  "value_coverage": 0.5,
+  "fallback_to_context": true
+}</code></pre>
+
+<h2 id="details">8. 关键细节与陷阱</h2>
+<h3>8.1 空格处理是适配器的责任</h3>
+<p><code>prepare_units</code> 拼接 full 时<strong>不注入空格</strong>。词级 OCR 适配器把"词间空格"编码进词的尾随空格（中文词间无空格就不加）。若某个适配器漏了这一步（如 cell），full 会和 context 不一致，对齐产生 gap 而漏边界单元。</p>
+<h3>8.2 原文相等 vs 归一化相等</h3>
+<ul>
+  <li>原文相等（raw）：比较 trim+lowercase 原文，保留符号，区分 <code>42</code>/<code>-42</code>。</li>
+  <li>归一化相等（exact）：比较 strict 归一化序列，符号会丢失。</li>
+</ul>
+<h3>8.3 歧义判定的通用性</h3>
+<p>"完整相等候选 ≥2 = 歧义"与 location 类型无关，对所有格式通用；跨 unit 命中（陈翔→陈+翔）是精确，不是歧义。</p>
+<h3>8.4 已知缺陷</h3>
+<ul>
+  <li>范围覆盖不完整：local-align 会裁掉 context 末尾连续重复值（整行 0 漏最后一个）。</li>
+  <li>相邻重叠值：<code>0</code> 与 <code>0.0</code> 相邻时，归一化重叠，可能漏前面的单元。</li>
+  <li>二维表定位错配：Cell 本质是二维结构，当前拍平成一维用字符串对齐，同值多列/多 sheet 有固有限制。</li>
+</ul>
+
+<h2 id="parity">9. 与原 Python 库（anchorite）的差异</h2>
+<h3>9.1 对齐的部分</h3>
+<table>
+  <tr><th>Rust</th><th>Python</th><th>情况</th></tr>
+  <tr><td><code>range_ops.rs</code></td><td><code>range_ops.py</code></td><td>✅ 完全对齐（subtract/union/intersect/in_range/overlaps/contained）</td></tr>
+  <tr><td><code>resolve.rs</code></td><td><code>resolve.py</code></td><td>✅ 函数对应</td></tr>
+  <tr><td><code>annotate.rs</code></td><td><code>annotate.py</code></td><td>✅ 对应</td></tr>
+  <tr><td><code>markdown.rs</code></td><td><code>markdown.py</code> + <code>md_segments.py</code></td><td>✅ 对应</td></tr>
+  <tr><td><code>engine.rs</code></td><td><code>bbox_alignment.py</code></td><td>✅ 迭代对齐结构对应</td></tr>
+</table>
+
+<h3>9.2 一个核心差异：normalize 的 Unicode 处理</h3>
+<div class="warn">
+  <strong>Python 原版</strong>只保留 ASCII 字母数字（<code>a-z0-9</code>），<strong>中文等 Unicode 字母会被丢弃</strong>。<br>
+  <strong>Rust 侧</strong>保留 Unicode 字母数字（<code>is_alphanumeric()</code>），<strong>中文被保留</strong>。
+</div>
+<p>这是 Rust 侧的<strong>有意增强</strong>（为了支持中文定位），不是移植遗漏。代价是：若 Python 和 Rust 同时对齐同一段中文，归一化结果会不同。</p>
+
+<h3>9.3 Rust 侧新增（原库没有）</h3>
+<ul>
+  <li><code>locate.rs</code>：定位核心（anchorite 没有 locate，这是本层新功能）。</li>
+  <li><code>core/sequence.rs</code>：ASCII 字节 / Unicode 码点双路径编码（性能优化）。</li>
+  <li><code>folds_to_space</code>：负数前导符号处理（区分 <code>42</code>/<code>-42</code>）。</li>
+</ul>
+
+<footer>
+  <p>本文档基于 anchorit-rs 当前源码生成，涵盖 core / locate / annotate / model / ffi 各层及与 Python 原库的差异。</p>
+</footer>
+
+</div>
+</body>
+</html>

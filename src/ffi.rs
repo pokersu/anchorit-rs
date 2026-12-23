@@ -12,9 +12,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "annotate")]
-use crate::annotate;
-#[cfg(feature = "annotate")]
-use crate::engine;
+use crate::annotate::{annotate, engine};
 use crate::locate;
 use crate::model::{Location, TextUnit};
 use rayon::prelude::*;

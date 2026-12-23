@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 
-use crate::alignment::{Alignment, FragmentType};
-use crate::annotate::strip;
+use crate::core::alignment::{Alignment, FragmentType};
+use super::annotate::strip;
 use crate::model::{Location, Span, SpanAnchor, ValidationSpan};
-use crate::normalize::{strict_html, NormalizedText};
-use crate::sequence::{self, Seq};
+use crate::core::normalize::{strict_html, NormalizedText};
+use crate::core::sequence::{self, Seq};
 
 const GAP_OPEN: i32 = -2;
 const GAP_EXTEND: i32 = -2;
@@ -104,7 +104,7 @@ fn fuzzy_resolve_quote(
     {
         return Vec::new();
     }
-    found.sort_by_cached_key(|l| crate::annotate::encode_location(l));
+    found.sort_by_cached_key(|l| super::annotate::encode_location(l));
     found.dedup();
     found
 }
@@ -304,7 +304,7 @@ pub fn resolve_quote_with(
     {
         return Vec::new();
     }
-    found.sort_by_cached_key(|l| crate::annotate::encode_location(l));
+    found.sort_by_cached_key(|l| super::annotate::encode_location(l));
     found.dedup();
     found
 }

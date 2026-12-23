@@ -9,7 +9,7 @@ use regex::Regex;
 use unicode_categories::UnicodeCategories;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::alignment::make_score_matrix;
+use super::alignment::make_score_matrix;
 
 pub const ALIGN_ALPHABET_STRICT: &str = "abcdefghijklmnopqrstuvwxyz0123456789 ";
 pub const ALIGN_ALPHABET_LOOSE: &str = "abcdefghijklmnopqrstuvwxyz0123456789";

@@ -1,8 +1,8 @@
 //! Process a PaddleOCR result JSON file: OCR blocks -> anchored text.
 //!
 //! Usage: cargo run --example process_ocr -- <path/to/ocr.json>
-use anchorit_rs::annotate;
-use anchorit_rs::engine;
+use anchorit_rs::annotate::annotate;
+use anchorit_rs::annotate::engine;
 use anchorit_rs::model::{Location, TextUnit};
 use serde_json::Value;
 use std::fs;

@@ -1,6 +1,6 @@
 //! CJK end-to-end demo: PaddleOCR output (Chinese resume) -> anchored Markdown.
-use anchorit_rs::annotate;
-use anchorit_rs::engine;
+use anchorit_rs::annotate::annotate;
+use anchorit_rs::annotate::engine;
 use anchorit_rs::model::{Location, TextUnit};
 use serde_json::Value;
 

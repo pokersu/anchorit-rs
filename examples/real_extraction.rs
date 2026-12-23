@@ -5,9 +5,9 @@
 //! Simulates an LLM that extracts fields with a verbatim context, then anchors
 //! each field back to its bbox using the backend-agnostic `locate` kernel.
 
-use anchorit_rs::alignment::local_align_unicode;
+use anchorit_rs::core::alignment::local_align_unicode;
 use anchorit_rs::model::{Location, TextUnit};
-use anchorit_rs::normalize::{strict, trim};
+use anchorit_rs::core::normalize::{strict, trim};
 use serde_json::Value;
 use std::fs;
 

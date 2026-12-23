@@ -7,10 +7,10 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::alignment::Alignment;
+use crate::core::alignment::Alignment;
 use crate::model::{Anchor, Span, TextUnit};
-use crate::normalize::{strict, trim};
-use crate::sequence::{self, Seq};
+use crate::core::normalize::{strict, trim};
+use crate::core::sequence::{self, Seq};
 
 pub use crate::model::AlignedSpan;
 
@@ -334,7 +334,7 @@ fn assign_spans(fragment: &DocumentFragment, candidates: &[AnchorFragment]) -> A
         if order >= 0 && !order_consistent(&r, order, &order_spans) {
             continue;
         }
-        let r_uncovered = crate::range_ops::subtract(&[r], &covered);
+        let r_uncovered = super::range_ops::subtract(&[r], &covered);
         let uncovered_chars: usize = r_uncovered.iter().map(|s| s.len()).sum();
         if (uncovered_chars as f64) < candidate.len() as f64 * NEW_COVERAGE_FRACTION {
             continue;
@@ -342,7 +342,7 @@ fn assign_spans(fragment: &DocumentFragment, candidates: &[AnchorFragment]) -> A
         if order >= 0 {
             order_spans.entry(order).or_default().extend(r_uncovered.clone());
         }
-        covered = crate::range_ops::union(&covered, &r_uncovered);
+        covered = super::range_ops::union(&covered, &r_uncovered);
 
         let doc_start = fragment.normalized_to_source[r_uncovered[0].start];
         let doc_end = fragment.normalized_to_source[r_uncovered[r_uncovered.len() - 1].end];
@@ -360,7 +360,7 @@ fn assign_spans(fragment: &DocumentFragment, candidates: &[AnchorFragment]) -> A
         order_span_bounds.insert(*o, Span::new(min_start, max_end));
     }
 
-    let uncovered = crate::range_ops::subtract(&[Span::new(0, fragment.len())], &covered);
+    let uncovered = super::range_ops::subtract(&[Span::new(0, fragment.len())], &covered);
     let mut new_spans = Vec::new();
     for s in &uncovered {
         let (os, oe) = order_range_for_range(fragment.order_start, fragment.order_end, s, &order_span_bounds);

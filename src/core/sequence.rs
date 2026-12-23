@@ -5,12 +5,12 @@
 
 use std::sync::OnceLock;
 
-use crate::alignment::{
+use super::alignment::{
     encode_chars, local_align as local_align_bytes, local_align_unicode, local_align_unicode_masked,
     local_global_align as local_global_align_bytes, local_global_align_unicode,
     make_score_matrix, top_k_ungapped_local_align, top_k_ungapped_local_align_unicode, Alignment,
 };
-use crate::normalize::{score_matrix_strict, ALIGN_ALPHABET_STRICT};
+use super::normalize::{score_matrix_strict, ALIGN_ALPHABET_STRICT};
 
 /// Mask sentinel for Unicode sequences (far above any Unicode code point).
 const MASK_CP: u32 = u32::MAX;

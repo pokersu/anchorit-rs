@@ -3,10 +3,10 @@
 //! 与 FFI/序列化解耦——输入预归一化的 units 和查询，返回细化的 `Match`
 //! （location 已按 precise 模式细化为值级），供 `ffi.rs` 和其他 Rust 代码复用。
 
-use crate::alignment::Alignment;
+use crate::core::alignment::Alignment;
 use crate::model::{Location, TextUnit};
-use crate::normalize::{folds_to_space, strict, trim};
-use crate::sequence::{self, Seq};
+use crate::core::normalize::{folds_to_space, strict, trim};
+use crate::core::sequence::{self, Seq};
 
 const GAP_OPEN: i32 = -2;
 const GAP_EXTEND: i32 = -2;
