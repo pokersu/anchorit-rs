@@ -55,9 +55,12 @@
     <li><a href="#overview">项目概览</a></li>
     <li><a href="#layout">代码结构</a></li>
     <li><a href="#model">数据模型</a></li>
+    <li><a href="#json-selector">　↳ 树型 JSON → selector TextUnit</a></li>
     <li><a href="#core">核心层 core（算法原语）</a></li>
     <li><a href="#locate">定位线 locate（文本 → 坐标）</a></li>
+    <li><a href="#animation">　↳ 定位算法动画演示</a></li>
     <li><a href="#annotate">标注线 annotate（坐标 → 文本）</a></li>
+    <li><a href="#annotate-anim">　↳ 标注算法动画演示</a></li>
     <li><a href="#ffi">FFI 导出层</a></li>
     <li><a href="#details">关键细节与陷阱</a></li>
     <li><a href="#parity">与原 Python 库（anchorite）的差异</a></li>
@@ -130,6 +133,33 @@ pub struct Match {
     pub coverage: f64,        // 匹配覆盖率（0.0 ~ 1.0）
 }</code></pre>
 
+<h3 id="json-selector">3.3 树型 JSON → selector TextUnit</h3>
+
+<p>任意 JSON 都是一棵树（对象 = 节点，键 = 边，数组 = 有序子节点）。把它当作树处理，用 <code>SelectorLocation</code>（JSONPath 路径）定位文本片段，是最通用、也最贴合数据模型的做法——不需要任何专用适配器。三步：</p>
+
+<ol>
+  <li><strong>拍平叶子</strong>：只有字符串值的叶子节点才构成一个 TextUnit（数字 / 布尔 / null 视场景决定是否转成字符串）。</li>
+  <li><strong>selector = JSONPath</strong>：对象用 <code>.key</code>，数组用 <code>[i]</code>。</li>
+  <li><strong>source_index = 深度优先遍历顺序</strong>（前序：先父后子，同级从左到右）。</li>
+</ol>
+
+<pre><code>// 输入 JSON
+{"name": "demo-app", "pages": [{"heading": "Overview"}, {"heading": "Getting Started"}]}
+
+// 输出 TextUnit（JSON wire）
+{"text": "demo-app",        "kind": "selector", "selector": "$.name",               "source_index": 0}
+{"text": "Overview",        "kind": "selector", "selector": "$.pages[0].heading",    "source_index": 1}
+{"text": "Getting Started", "kind": "selector", "selector": "$.pages[1].heading",    "source_index": 2}</code></pre>
+
+<div class="callout">
+  <strong>几点说明：</strong>
+  <ul>
+    <li><code>selector</code> 表达的是“文本从哪个节点来”，不是空间/时间坐标。locate/annotate 的对齐只依赖 <code>text</code>，location 仅作命中后回填的元数据，所以 selector 完全够用。</li>
+    <li>路径语法要定死：数组用索引；键名含 <code>.</code>、空格、引号等特殊字符时用 <code>['a.b']</code> 形式转义。</li>
+    <li>粒度自定：哪些叶子算“正文”、哪些算“元数据”（如 <code>type</code>/<code>id</code>），由使用场景决定。</li>
+  </ul>
+</div>
+
 <h2 id="core">4. 核心层 core（算法原语）</h2>
 <p>这是两条业务线共享的底层算法，无业务语义，可独立复用。</p>
 
@@ -180,7 +210,7 @@ build_block_matches(start, end)</code></pre>
   <p>unit 的 seq == value 的 seq。value 以负号开头时剥前导空格比较，否则严格相等。</p>
 </div>
 <div class="step"><span class="num">3</span><strong>模糊对齐（build_value_matches）</strong>
-  <p>value 在 context 切片内局部对齐，命中覆盖的所有 unit（处理跨 unit 命中，如 陈翔 → 陈+翔）。</p>
+  <p>value 在 context 切片内局部对齐，命中覆盖的所有 unit（处理跨 unit 命中，如 苹果 → 苹+果）。</p>
 </div>
 
 <p><strong>结果判定：</strong>1 个命中 → 精确；≥2 个（第 1、2 层完整相等候选）→ 歧义（交给 fallback）；0 个 → 下一层。第 3 层跨 unit 命中不算歧义。</p>
@@ -194,6 +224,512 @@ build_block_matches(start, end)</code></pre>
 </table>
 <p>语义：<strong>能精确唯一 → 精确结果；不能（失败或歧义）→ 用 context 块级</strong>，诚实降级，不返回误导性的多候选。</p>
 
+<h2 id="animation">5.5 交互式动画：TextUnit × context/value 匹配全过程</h2>
+
+<p>定位的本质是回答一个问题：<strong>LLM 给出的 <code>context</code> / <code>value</code> 字符串，究竟是 OCR 页面里的哪几个 <code>TextUnit</code>？</strong> OCR 与 LLM 是两套互不相通的“文本视图”——OCR 按视觉/阅读顺序切出一堆带坐标的碎片（<code>TextUnit</code>），而 LLM 只吐出一段没有坐标的自然语言字段。把两者接起来的桥，就是 <strong>归一化 + 序列局部对齐（Smith-Waterman）</strong>。下面用动画拆开这五步（可点“▶ 播放”自动观看，或逐步点“下一步”）。</p>
+
+<style>
+.demo { border:1px solid var(--border); border-radius:12px; overflow:hidden; background:#fff; margin:16px 0; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+.demo-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:12px 16px; background:var(--code-bg); border-bottom:1px solid var(--border); }
+.demo-steps { display:flex; flex-wrap:wrap; gap:6px; }
+.dstep { border:1px solid var(--border); background:#fff; color:var(--muted); padding:6px 12px; border-radius:20px; font-size:13px; cursor:pointer; transition:all .2s; }
+.dstep.active { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
+.dstep.done { color:var(--accent); border-color:var(--accent); }
+.demo-ctrl { display:flex; gap:6px; margin-left:auto; }
+.dbtn { border:1px solid var(--border); background:#fff; color:var(--fg); padding:6px 12px; border-radius:8px; font-size:13px; cursor:pointer; transition:all .2s; }
+.dbtn:hover { border-color:var(--accent); color:var(--accent); }
+.dbtn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+.dbtn.primary:hover { background:#1d4ed8; }
+.dbtn:disabled { opacity:.4; cursor:default; }
+.demo-stage { padding:20px 18px; min-height:280px; }
+.demo-note { padding:12px 18px; background:var(--callout-bg); border-top:1px solid var(--callout-border); font-size:14px; color:#1e3a5f; }
+.demo-note b { color:#0b4ea2; }
+.d-anim { opacity:0; transform:translateY(8px); transition:opacity .45s ease, transform .45s ease; }
+.d-anim.d-show { opacity:1; transform:none; }
+/* 输入阶段 */
+.ph-cols { display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start; }
+.ph-col { flex:1 1 280px; min-width:240px; }
+.ph-coltitle { font-weight:700; font-size:14px; margin-bottom:10px; color:#111827; }
+.ph-coltitle .k { color:var(--accent); }
+.unit-card { border:1px solid var(--border); border-left:4px solid #93c5fd; background:#f8fafc; border-radius:8px; padding:10px 14px; margin:8px 0; font-family:monospace; font-size:14px; }
+.unit-card .tx { font-weight:700; }
+.unit-card .meta { color:var(--muted); font-size:12px; }
+.query-card { border:1px solid var(--border); border-left:4px solid #f59e0b; background:#fffbeb; border-radius:8px; padding:12px 14px; font-family:monospace; font-size:14px; }
+.query-card .f { color:#92400e; }
+.ph-q { margin-top:16px; background:var(--callout-bg); border:1px solid var(--callout-border); border-radius:8px; padding:12px 16px; font-size:14px; }
+/* 归一化 */
+.norm-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px 6px; border-bottom:1px dashed var(--border); }
+.norm-row:last-child { border-bottom:none; }
+.norm-lbl { min-width:76px; font-size:12px; color:var(--muted); font-weight:600; }
+.norm-txt { font-family:monospace; font-size:15px; letter-spacing:.5px; white-space:pre-wrap; word-break:break-all; }
+.norm-txt.orig { color:#9ca3af; }
+.norm-txt .ch { display:inline-block; }
+.norm-txt.norm .ch.hi { background:#fde68a; color:#92400e; border-radius:3px; padding:0 1px; font-weight:700; }
+.norm-arrow { color:var(--accent); font-weight:700; }
+.norm-tip { font-size:12px; color:#b45309; }
+/* full 拼接 */
+.full-wrap { overflow-x:auto; padding:4px 0; }
+.full-strip { display:flex; flex-wrap:nowrap; font-family:monospace; font-size:16px; white-space:nowrap; }
+.full-strip .ch { display:inline-block; width:16px; text-align:center; padding:3px 0; margin:1px; border-radius:3px; background:#f3f4f6; color:#111827; }
+.full-strip .ch.seg0 { background:#e0f2fe; }
+.full-strip .ch.seg1 { background:#dcfce7; }
+.full-strip .ch.seg2 { background:#fef9c3; }
+.full-strip .ch.hit { outline:2px solid #16a34a; outline-offset:0; background:#bbf7d0 !important; }
+.full-seg { display:inline-flex; }
+.full-seg + .full-seg { margin-left:3px; }
+.seg-gap { display:inline-block; width:10px; color:#ef4444; font-weight:900; text-align:center; font-size:12px; }
+/* 对齐阶段 */
+.align-top { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-start; margin-bottom:10px; }
+.align-lbl { font-size:13px; color:var(--muted); font-weight:600; min-width:150px; }
+.align-strip { display:flex; flex-wrap:nowrap; font-family:monospace; font-size:15px; white-space:nowrap; overflow-x:auto; }
+.align-strip .ch { display:inline-block; width:15px; text-align:center; padding:3px 0; margin:1px; border-radius:3px; }
+.align-strip.ref .ch { background:#f3f4f6; }
+.align-strip.ref .ch.hit { background:#bbf7d0; outline:2px solid #16a34a; }
+.align-strip.qry .ch { background:#fef3c7; }
+.align-strip.qry .ch.gap { background:#fdba74; color:#7c2d12; }
+.matrix-box { position:relative; margin-top:12px; }
+.matrix-box canvas { display:block; max-width:100%; }
+.sw-legend { display:flex; flex-wrap:wrap; gap:12px; margin-top:10px; font-size:12px; color:var(--muted); }
+.sw-legend .lg { display:inline-flex; align-items:center; gap:5px; }
+.sw-legend .sw { width:12px; height:12px; border-radius:3px; display:inline-block; }
+.sw-badges { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
+.badge { background:#ecfdf5; border:1px solid #6ee7b7; color:#065f46; border-radius:8px; padding:6px 12px; font-size:13px; font-family:monospace; }
+.badge b { font-size:15px; }
+/* value 定位 */
+.layers { display:flex; flex-direction:column; gap:10px; }
+.layer { border:1px solid var(--border); border-radius:8px; padding:12px 16px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; background:#fff; }
+.layer .lnum { background:var(--code-bg); border:1px solid var(--border); border-radius:50%; width:26px; height:26px; text-align:center; line-height:26px; font-weight:700; font-size:13px; flex:0 0 auto; }
+.layer .ltitle { font-weight:700; min-width:150px; }
+.layer .ldesc { color:var(--muted); font-size:13px; flex:1 1 200px; }
+.layer .lstate { font-weight:700; font-size:13px; border-radius:6px; padding:3px 10px; }
+.layer.hit { border-color:#16a34a; background:#f0fdf4; }
+.layer.hit .lstate { background:#16a34a; color:#fff; }
+.layer.skip { opacity:.55; }
+.layer.skip .lstate { background:#e5e7eb; color:#6b7280; }
+.out-json { background:#1f2937; color:#a7f3d0; padding:14px 16px; border-radius:8px; overflow-x:auto; font-size:13px; line-height:1.6; }
+.bbox-viz { position:relative; background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:14px; margin-top:12px; }
+</style>
+
+<div class="demo" id="demo">
+  <div class="demo-bar">
+    <div class="demo-steps" id="demoSteps"></div>
+    <div class="demo-ctrl">
+      <button class="dbtn primary" id="btnPlay">▶ 播放</button>
+      <button class="dbtn" id="btnPrev">‹ 上一步</button>
+      <button class="dbtn" id="btnNext">下一步 ›</button>
+    </div>
+  </div>
+  <div class="demo-stage" id="demoStage"></div>
+  <div class="demo-note" id="demoNote"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $("demoStage");
+  var note = $("demoNote");
+  var stepsBar = $("demoSteps");
+  var btnPlay = $("btnPlay");
+  var btnPrev = $("btnPrev");
+  var btnNext = $("btnNext");
+
+  // ---------- 数据与归一化（与 strict 语义一致的简化演示） ----------
+  function norm(s) {
+    return s.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, " ").trim();
+  }
+  var UNITS = [
+    { text: "Observations of a Nebula", si: 0, bbox: [20, 30, 40, 80] },
+    { text: "Edwin Hubble", si: 1, bbox: [52, 120, 68, 880] },
+    { text: "1929", si: 2, bbox: [80, 340, 92, 660] }
+  ];
+  var CTX_RAW = "Edwin Hubble, 1929";
+  var VAL_RAW = "1929";
+  var normUnits = UNITS.slice().sort(function (a, b) { return a.si - b.si; })
+    .map(function (u) { return { text: u.text, si: u.si, bbox: u.bbox, norm: norm(u.text) }; });
+  var full = normUnits.map(function (u) { return u.norm; }).join("");
+  var ctxNorm = norm(CTX_RAW);
+  var valNorm = norm(VAL_RAW);
+
+  // ---------- Smith-Waterman（match=+1, mismatch=-1, gap=-2，线性 gap 等价于 gap_open=gap_extend=-2） ----------
+  function sw(ref, qry) {
+    var n = ref.length, m = qry.length, i, j;
+    var H = [], D = [];
+    for (i = 0; i <= m; i++) { H.push(new Array(n + 1).fill(0)); D.push(new Array(n + 1).fill(0)); }
+    var order = [];
+    var mx = 0, mi = 0, mj = 0;
+    // 按 reference 列（j）外层、query 行（i）内层扫描 —— 与 Rust align_core 一致：
+    // 语义上是 query 沿 full 从左向右逐列推进。
+    for (j = 1; j <= n; j++) {
+      for (i = 1; i <= m; i++) {
+        var s = ref[j - 1] === qry[i - 1] ? 1 : -1;
+        var diag = H[i - 1][j - 1] + s;
+        var up = H[i - 1][j] - 2;   // 竖 gap：query 消耗一个字符（reference 相对空位）
+        var left = H[i][j - 1] - 2; // 横 gap：reference 消耗一个字符
+        var best = 0, d = 0;
+        if (diag > best) { best = diag; d = 1; }
+        if (up > best) { best = up; d = 2; }
+        if (left > best) { best = left; d = 3; }
+        H[i][j] = best; D[i][j] = d;
+        order.push([i, j, best, d]);
+        if (best > mx) { mx = best; mi = i; mj = j; }
+      }
+    }
+    var path = [];
+    i = mi; j = mj;
+    while (i > 0 && j > 0 && H[i][j] > 0) {
+      path.push([i, j]);
+      var dd = D[i][j];
+      if (dd === 1) { i--; j--; }
+      else if (dd === 2) { i--; }
+      else if (dd === 3) { j--; }
+      else break;
+    }
+    path.reverse();
+    var jmin = Infinity, jmax = -Infinity;
+    for (var p = 0; p < path.length; p++) { if (path[p][1] < jmin) jmin = path[p][1]; if (path[p][1] > jmax) jmax = path[p][1]; }
+    return { ref: ref, qry: qry, n: n, m: m, H: H, D: D, order: order, path: path, score: mx, maxCell: [mi, mj], start: jmin - 1, end: jmax };
+  }
+
+  var ctxSW = sw(full, ctxNorm); // context 作为 query，在整条 full 上做局部对齐
+
+  // ---------- 动画框架 ----------
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var animToken = 0;
+  var cur = 0;
+  var playing = false;
+
+  function reveal(el) { el.classList.add("d-show"); }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+
+  function charsOf(text) {
+    return text.split("").map(function (c) { return "<span class='ch'>" + esc(c === " " ? "␣" : c) + "</span>"; }).join("");
+  }
+
+  // ---------- 各阶段 ----------
+  var STEPS = [];
+
+  // Step 0：输入
+  STEPS.push({
+    title: "输入",
+    note: "<b>两种互不相通的文本视图。</b>左边 OCR 只给出碎片 <code>TextUnit</code>（文本 + 坐标，没有字段含义）；右边 LLM 只给出字段字符串 <code>context</code>/<code>value</code>（有含义，但没有坐标）。要建立联系，就必须回答“<code>context</code> 在哪些 <code>TextUnit</code> 里、<code>value</code> 精确落在哪个 <code>TextUnit</code> 里”。",
+    build: function (host) {
+      var cards = "";
+      UNITS.forEach(function (u) {
+        cards += "<div class='unit-card d-anim'><div class='tx'>" + esc(u.text) + "</div>" +
+          "<div class='meta'>bbox " + JSON.stringify(u.bbox) + " · source_index " + u.si + "</div></div>";
+      });
+      host.innerHTML =
+        "<div class='ph-cols'>" +
+          "<div class='ph-col'>" +
+            "<div class='ph-coltitle d-anim'><span class='k'>OCR</span> 输出的 TextUnit（碎片 + 坐标）</div>" + cards +
+          "</div>" +
+          "<div class='ph-col'>" +
+            "<div class='ph-coltitle d-anim'><span class='k'>LLM</span> 抽取的字段查询（无坐标）</div>" +
+            "<div class='query-card d-anim'><span class='f'>context</span> = &quot;" + esc(CTX_RAW) + "&quot;<br>" +
+            "<span class='f'>value</span> = &quot;" + esc(VAL_RAW) + "&quot;</div>" +
+          "</div>" +
+        "</div>" +
+        "<div class='ph-q d-anim'>为什么需要匹配？因为 OCR 不知道哪块文本是“作者”、哪块是“年份”，LLM 也不知道它说的“Edwin Hubble, 1929”对应页面上的哪些像素框。匹配 = 把 LLM 字段重新锚回 OCR 坐标。</div>";
+    },
+    play: function (host, tok) {
+      var items = host.querySelectorAll(".d-anim");
+      return (async function () {
+        for (var i = 0; i < items.length; i++) { if (tok !== animToken) return; reveal(items[i]); await sleep(200); }
+      })();
+    }
+  });
+
+  // Step 1：归一化
+  var NORM_ROWS = [
+    { lbl: "unit #0", orig: "Observations of a Nebula", norm: "observations of a nebula", hi: [0, 18], tip: ["O→o", "N→n"] },
+    { lbl: "unit #1", orig: "Edwin Hubble", norm: "edwin hubble", hi: [0, 6], tip: ["E→e", "H→h"] },
+    { lbl: "unit #2", orig: "1929", norm: "1929", hi: [], tip: [] },
+    { lbl: "context", orig: "Edwin Hubble, 1929", norm: "edwin hubble 1929", hi: [0, 6, 12], tip: ["E→e", "H→h", "「, 」→空格"] },
+    { lbl: "value", orig: "1929", norm: "1929", hi: [], tip: [] }
+  ];
+  STEPS.push({
+    title: "归一化",
+    note: "<b>strict 归一化</b>把大小写、标点、空白差异抹平，让两种视图变成<strong>同一种可比较的序列</strong>。标点折叠成单个空格（<code>Edwin Hubble, 1929</code> → <code>edwin hubble 1929</code>），并记录归一化字符 → 原文字节的映射，供最后回填坐标。",
+    build: function (host) {
+      var html = "";
+      NORM_ROWS.forEach(function (r, idx) {
+        var hiSet = {}; r.hi.forEach(function (h) { hiSet[h] = true; });
+        var nch = r.norm.split("").map(function (c, i) {
+          return "<span class='ch " + (hiSet[i] ? "hi" : "") + "'>" + esc(c === " " ? "␣" : c) + "</span>";
+        }).join("");
+        var tips = r.tip.length ? " <span class='norm-tip'>" + r.tip.join(" · ") + "</span>" : "";
+        html += "<div class='norm-row d-anim'>" +
+          "<div class='norm-lbl'>" + esc(r.lbl) + "</div>" +
+          "<span class='norm-txt orig'>" + charsOf(r.orig) + "</span>" +
+          "<span class='norm-arrow'>→</span>" +
+          "<span class='norm-txt norm'>" + nch + "</span>" + tips +
+        "</div>";
+      });
+      host.innerHTML = html;
+    },
+    play: function (host, tok) {
+      var items = host.querySelectorAll(".d-anim");
+      return (async function () {
+        for (var i = 0; i < items.length; i++) { if (tok !== animToken) return; reveal(items[i]); await sleep(300); }
+      })();
+    }
+  });
+
+  // Step 2：拼接 full
+  STEPS.push({
+    title: "拼接 full",
+    note: "归一化后的 unit 按 <code>source_index</code> 排序，<strong>直接拼接</strong>成一条 <code>full</code> 序列。注意 unit 之间<strong>不注入分隔符</strong>：<code>nebula</code> 与 <code>edwin</code>、<code>hubble</code> 与 <code>1929</code> 直接粘连，词间空格由适配器编码进每个 unit 内部。这个粘连正是后面需要 gap 处理的地方。",
+    build: function (host) {
+      var segLens = normUnits.map(function (u) { return u.norm.length; });
+      var html = "<div class='full-wrap'><div class='full-strip'>";
+      var pos = 0;
+      normUnits.forEach(function (u, si) {
+        if (si > 0) html += "<span class='seg-gap d-anim' title='unit 间不注入分隔符'>⨯</span>";
+        var chs = u.norm.split("").map(function (c) {
+          return "<span class='ch seg" + si + "'>" + esc(c === " " ? "␣" : c) + "</span>";
+        }).join("");
+        html += "<span class='full-seg d-anim'>" + chs + "</span>";
+        pos += u.norm.length;
+      });
+      html += "</div></div>";
+      html += "<div class='callout d-anim' style='margin-top:12px'>绿色 = unit #0 · 蓝色 = unit #1 · 黄色 = unit #2。红色 ⨯ 标记处就是“没有分隔符”的拼接点，它们会在对齐阶段变成 gap。</div>";
+      host.innerHTML = html;
+    },
+    play: function (host, tok) {
+      var items = host.querySelectorAll(".d-anim");
+      return (async function () {
+        for (var i = 0; i < items.length; i++) { if (tok !== animToken) return; reveal(items[i]); await sleep(220); }
+      })();
+    }
+  });
+
+  // Step 3：局部对齐（Smith-Waterman 矩阵）
+  STEPS.push({
+    title: "局部对齐",
+    note: "<b>Smith-Waterman 局部对齐</b>：把整条 <code>context</code> 当 query，在整条 <code>full</code> 上找最佳匹配区间。<code>match=+1, mismatch=−1, gap=−2</code>，得分跌破 0 就“重启”（局部性）。下面矩阵就是这次<strong>完整对齐</strong>：顶部 = full（40 字符），左侧 = context（17 字符）。query 从左向右<strong>逐列扫描</strong>，前半段（observations…）得分始终为 0（不匹配），直到扫到 <code>edwin hubble</code> 得分才累积，最终在 <code>[24, 40)</code> 命中。",
+    build: function (host) {
+      var hitStart = ctxSW.start, hitEnd = ctxSW.end;
+      var refChs = full.split("").map(function (c, i) {
+        var hit = i >= hitStart && i < hitEnd;
+        return "<span class='ch " + (hit ? "hit" : "") + "'>" + esc(c === " " ? "␣" : c) + "</span>";
+      }).join("");
+      var qryChs = ctxNorm.split("").map(function (c) {
+        return "<span class='ch " + (c === " " ? "gap" : "") + "'>" + esc(c === " " ? "␣" : c) + "</span>";
+      }).join("");
+      host.innerHTML =
+        "<div class='d-anim'><div class='align-lbl'>① query = 归一化 context：</div><div class='align-strip qry'>" + qryChs + "</div></div>" +
+        "<div class='d-anim' style='margin-top:10px'><div class='align-lbl'>② reference = full，命中 <code>[" + hitStart + ", " + hitEnd + ")</code>：</div>" +
+        "<div class='align-strip ref'>" + refChs + "</div></div>" +
+        "<div class='matrix-box d-anim'><canvas id='swCanvas'></canvas></div>" +
+        "<div class='sw-legend d-anim'>" +
+          "<span class='lg'><span class='sw' style='background:#dcfce7'></span>匹配 +1</span>" +
+          "<span class='lg'><span class='sw' style='background:#fee2e2'></span>不匹配 −1</span>" +
+          "<span class='lg'><span class='sw' style='background:#ffedd5'></span>竖 gap（query 消耗）−2</span>" +
+          "<span class='lg'><span class='sw' style='background:#ede9fe'></span>横 gap（reference 消耗）−2</span>" +
+          "<span class='lg'><span class='sw' style='background:#f59e0b'></span>回溯路径</span>" +
+          "<span class='lg' style='color:#111827;font-weight:600'>顶部 = reference · 左侧 = query</span>" +
+        "</div>" +
+        "<div class='sw-badges d-anim'><span class='badge'>score = <b>" + ctxSW.score + "</b></span>" +
+        "<span class='badge'>coverage = <b>" + (ctxSW.score / ctxNorm.length).toFixed(3) + "</b></span>" +
+        "<span class='badge'>命中区间 = <b>[" + ctxSW.start + ", " + ctxSW.end + ")</b></span></div>";
+      var cv = host.querySelector("#swCanvas");
+      renderMatrix(cv, ctxSW, 0, 0, false);
+    },
+    play: function (host, tok) {
+      return (async function () {
+        var items = host.querySelectorAll(".d-anim");
+        var canvas = host.querySelector("#swCanvas");
+        // 先揭示顶部两行说明
+        reveal(items[0]); await sleep(300);
+        reveal(items[1]); await sleep(500);
+        // 让矩阵画布先完全可见，再开始逐列扫描
+        reveal(items[2]); await sleep(450);
+        // 矩阵逐列填充（真实算法按 reference 列从左向右扫描）
+        var M = ctxSW.m, N = ctxSW.n;
+        for (var c = 1; c <= N; c++) {
+          if (tok !== animToken) return;
+          renderMatrix(canvas, ctxSW, c * M, 0, false);
+          await sleep(45);
+        }
+        await sleep(450);
+        // 回溯
+        for (var t = 1; t <= ctxSW.path.length; t++) {
+          if (tok !== animToken) return;
+          renderMatrix(canvas, ctxSW, ctxSW.order.length, t, true);
+          await sleep(150);
+        }
+        // 图例 + 徽章
+        for (var i = 3; i < items.length; i++) { if (tok !== animToken) return; reveal(items[i]); await sleep(150); }
+      })();
+    }
+  });
+
+  // Step 4：value 三层定位 + 输出
+  STEPS.push({
+    title: "定位 value",
+    note: "在 context 命中区间内定位 <code>value=&quot;1929&quot;</code>，按<strong>三层</strong>尝试：原文完整相等 → 归一化整串相等 → 模糊对齐。<code>unit #2</code> 原文就是 <code>1929</code>，第一层即<strong>唯一命中 → 精确</strong>，直接把它的 bbox 作为 value 的坐标返回。若第一层失败或有多个候选，才会退到下一层（模糊对齐可处理跨 unit 命中，如 苹果 → 苹+果）。",
+    build: function (host) {
+      host.innerHTML =
+        "<div class='layers'>" +
+          "<div class='layer hit d-anim'><span class='lnum'>1</span><span class='ltitle'>原文完整相等</span>" +
+            "<span class='ldesc'><code>trim(unit.text)</code> 的小写 == <code>1929</code> → unit #2 唯一命中</span>" +
+            "<span class='lstate'>✓ 命中（精确）</span></div>" +
+          "<div class='layer skip d-anim'><span class='lnum'>2</span><span class='ltitle'>归一化整串相等</span>" +
+            "<span class='ldesc'>unit 的 strict 序列 == value 序列</span>" +
+            "<span class='lstate'>未到达（已唯一命中）</span></div>" +
+          "<div class='layer skip d-anim'><span class='lnum'>3</span><span class='ltitle'>模糊对齐</span>" +
+            "<span class='ldesc'>value 在 context 切片内局部对齐，处理跨 unit 命中</span>" +
+            "<span class='lstate'>未到达（已唯一命中）</span></div>" +
+        "</div>" +
+        "<div class='bbox-viz d-anim'><strong>value 的坐标 = unit #2 的 bbox</strong> <code>[80, 340, 92, 660]</code>（top, left, bottom, right）</div>" +
+        "<pre class='out-json d-anim' style='margin-top:12px'>[\n  { &quot;source_index&quot;: 2, &quot;text&quot;: &quot;1929&quot;,\n    &quot;kind&quot;: &quot;bbox&quot;, &quot;top&quot;: 80, &quot;left&quot;: 340, &quot;bottom&quot;: 92, &quot;right&quot;: 660,\n    &quot;score&quot;: 4, &quot;coverage&quot;: 1.0 }\n]</pre>";
+    },
+    play: function (host, tok) {
+      var items = host.querySelectorAll(".d-anim");
+      return (async function () {
+        for (var i = 0; i < items.length; i++) { if (tok !== animToken) return; reveal(items[i]); await sleep(380); }
+      })();
+    }
+  });
+
+  // ---------- 矩阵绘制 ----------
+  function renderMatrix(canvas, swRes, filled, traced, showMax) {
+    var ref = swRes.ref, qry = swRes.qry, n = swRes.n, m = swRes.m;
+    var padL = 40, padT = 34, padR = 10, padB = 12;
+    var containerW = canvas.parentElement.clientWidth || 560;
+    var cellW = Math.max(18, Math.floor((containerW - padL - padR) / n));
+    var cellH = 24;
+    var W = padL + n * cellW + padR;
+    var Hpx = padT + m * cellH + padB;
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = W * dpr;
+    canvas.height = Hpx * dpr;
+    canvas.style.width = W + "px";
+    canvas.style.height = Hpx + "px";
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, Hpx);
+    ctx.font = "12px 'SFMono-Regular', Consolas, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    // 顶部 reference 标签
+    ctx.fillStyle = "#374151";
+    ctx.font = "bold 13px 'SFMono-Regular', Consolas, Menlo, monospace";
+    for (var j = 0; j < n; j++) {
+      var cx = padL + j * cellW + cellW / 2;
+      ctx.fillText(ref[j] === " " ? "␣" : ref[j], cx, padT / 2);
+    }
+    // 左侧 query 标签
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#374151";
+    ctx.font = "bold 13px 'SFMono-Regular', Consolas, Menlo, monospace";
+    for (var i = 0; i < m; i++) {
+      ctx.fillText(qry[i] === " " ? "␣" : qry[i], padL / 2, padT + i * cellH + cellH / 2);
+    }
+
+    var traceSet = {};
+    for (var t = 0; t < traced; t++) { traceSet[swRes.path[t][0] + ":" + swRes.path[t][1]] = true; }
+    ctx.font = (cellW < 20 ? "9px" : "11px") + " 'SFMono-Regular', Consolas, Menlo, monospace";
+    for (var k = 0; k < filled; k++) {
+      var o = swRes.order[k];
+      var ci = o[0], cj = o[1], score = o[2], d = o[3];
+      var x = padL + (cj - 1) * cellW, y = padT + (ci - 1) * cellH;
+      var bg = "#ffffff";
+      if (d === 1) bg = (ref[cj - 1] === qry[ci - 1]) ? "#dcfce7" : "#fee2e2";
+      else if (d === 2) bg = "#ffedd5";
+      else if (d === 3) bg = "#ede9fe";
+      var onPath = traceSet[ci + ":" + cj];
+      if (onPath) bg = d === 1 ? "#86efac" : "#fdba74";
+      ctx.fillStyle = bg;
+      ctx.fillRect(x, y, cellW, cellH);
+      ctx.strokeStyle = "#e5e7eb";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, cellW - 1, cellH - 1);
+      if (onPath) { ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, cellW - 2, cellH - 2); }
+      ctx.fillStyle = "#374151";
+      if (score > 0) ctx.fillText(String(score), x + cellW / 2, y + cellH / 2);
+    }
+    if (showMax && filled >= swRes.order.length) {
+      var mi = swRes.maxCell[0], mj = swRes.maxCell[1];
+      var mx2 = padL + (mj - 1) * cellW, my2 = padT + (mi - 1) * cellH;
+      ctx.strokeStyle = "#dc2626";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(mx2 + 1, my2 + 1, cellW - 2, cellH - 2);
+    }
+  }
+
+  // ---------- 控制 ----------
+  function buildStepsBar() {
+    var html = "";
+    STEPS.forEach(function (s, i) {
+      var cls = "dstep" + (i === cur ? " active" : "") + (i < cur ? " done" : "");
+      html += "<button class='" + cls + "' data-i='" + i + "'>" + (i + 1) + " " + s.title + "</button>";
+    });
+    stepsBar.innerHTML = html;
+    Array.prototype.forEach.call(stepsBar.querySelectorAll(".dstep"), function (b) {
+      b.addEventListener("click", function () { stopPlay(); goto(parseInt(b.getAttribute("data-i"), 10), true); });
+    });
+  }
+
+  function updateBar() {
+    Array.prototype.forEach.call(stepsBar.querySelectorAll(".dstep"), function (b) {
+      var i = parseInt(b.getAttribute("data-i"), 10);
+      b.className = "dstep" + (i === cur ? " active" : "") + (i < cur ? " done" : "");
+    });
+    btnPlay.textContent = playing ? "■ 停止" : "▶ 播放";
+    btnPrev.disabled = cur === 0;
+    btnNext.disabled = cur === STEPS.length - 1;
+  }
+
+  function stopPlay() { playing = false; animToken++; updateBar(); }
+
+  function goto(step, animate) {
+    animToken++;
+    var tok = animToken;
+    cur = step;
+    stage.innerHTML = "";
+    note.innerHTML = STEPS[step].note;
+    STEPS[step].build(stage);
+    updateBar();
+    if (animate) {
+      return STEPS[step].play(stage, tok);
+    } else {
+      // 直接终态
+      Array.prototype.forEach.call(stage.querySelectorAll(".d-anim"), function (el) { reveal(el); });
+      var cv = stage.querySelector("#swCanvas");
+      if (cv) renderMatrix(cv, ctxSW, ctxSW.order.length, ctxSW.path.length, true);
+      return Promise.resolve();
+    }
+  }
+
+  async function playAll() {
+    if (playing) { stopPlay(); return; }
+    playing = true;
+    if (cur === STEPS.length - 1) { await goto(0, false); }
+    updateBar();
+    for (var s = cur; s < STEPS.length; s++) {
+      if (!playing) return;
+      await goto(s, true);
+      if (!playing) return;
+      await sleep(900);
+    }
+    playing = false;
+    updateBar();
+  }
+
+  btnPlay.addEventListener("click", playAll);
+  btnPrev.addEventListener("click", function () { stopPlay(); if (cur > 0) goto(cur - 1, false); });
+  btnNext.addEventListener("click", function () { stopPlay(); if (cur < STEPS.length - 1) goto(cur + 1, false); });
+
+  // 初始
+  buildStepsBar();
+  goto(0, false);
+})();
+</script>
+
 <h2 id="annotate">6. 标注线 annotate（坐标 → 文本）</h2>
 <p>把 OCR units 对齐到 Markdown 全文，并注入坐标标签。5 个模块协作：</p>
 <table>
@@ -204,6 +740,201 @@ build_block_matches(start, end)</code></pre>
   <tr><td><code>range_ops.rs</code></td><td>区间运算（并/交/差）</td></tr>
   <tr><td><code>annotate.rs</code></td><td>坐标注入/移除（<code>&lt;span data-bbox&gt;</code>）+ Location 编解码</td></tr>
 </table>
+
+<h3 id="annotate-anim">6.1 交互式动画：annotate（坐标 → 文本）</h3>
+
+<p>annotate 是 locate 的反向：locate 把 LLM 字段锚回 OCR 坐标，annotate 则把带坐标的 OCR units 对齐到 Markdown，再把坐标<strong>注入</strong>回 Markdown。下面用与 5.5 节相同的例子，反过来走一遍。</p>
+
+<style>
+.md-src { background:#1f2937; color:#e5e7eb; padding:14px 16px; border-radius:8px; font-family:"SFMono-Regular",Consolas,Menlo,monospace; font-size:14px; line-height:1.6; white-space:pre-wrap; word-break:break-all; }
+.md-frag { border:1px solid var(--border); border-left:4px solid var(--accent); background:#f8fafc; border-radius:8px; padding:10px 14px; margin:8px 0; font-family:monospace; font-size:14px; }
+.md-frag .mk { color:#d97706; font-weight:700; }
+.match-row { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:10px 6px; border-bottom:1px dashed var(--border); }
+.match-row:last-of-type { border-bottom:none; }
+.mr-lbl { min-width:64px; font-size:12px; color:var(--muted); font-weight:600; }
+.mr-txt { font-family:monospace; font-size:15px; }
+.mr-txt .hit { background:#bbf7d0; color:#14532d; border-radius:3px; padding:0 2px; }
+.mr-txt .no { color:#9ca3af; text-decoration:line-through dotted; }
+.mr-hit { font-size:13px; color:#065f46; font-weight:700; }
+.mr-hit .bb { color:var(--accent); font-weight:600; }
+.out-md { background:#1f2937; color:#e5e7eb; padding:14px 16px; border-radius:8px; font-family:"SFMono-Regular",Consolas,Menlo,monospace; font-size:13px; line-height:1.7; white-space:pre-wrap; word-break:break-all; overflow-x:auto; }
+.span-inj { color:#4ade80; font-weight:700; }
+.no-inj { color:#9ca3af; }
+</style>
+
+<div class="demo" id="demoA">
+  <div class="demo-bar">
+    <div class="demo-steps" id="demoStepsA"></div>
+    <div class="demo-ctrl">
+      <button class="dbtn primary" id="btnPlayA">▶ 播放</button>
+      <button class="dbtn" id="btnPrevA">‹ 上一步</button>
+      <button class="dbtn" id="btnNextA">下一步 ›</button>
+    </div>
+  </div>
+  <div class="demo-stage" id="demoStageA"></div>
+  <div class="demo-note" id="demoNoteA"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $("demoStageA");
+  var note = $("demoNoteA");
+  var stepsBar = $("demoStepsA");
+  var btnPlay = $("btnPlayA");
+  var btnPrev = $("btnPrevA");
+  var btnNext = $("btnNextA");
+
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function reveal(el) { el.classList.add("d-show"); }
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+  var AMD = "# Observations of a Nebula\n\n*Edwin Hubble*, 1929";
+  var A_UNITS = [
+    { text: "Observations of a Nebula", bbox: [52, 120, 68, 880] },
+    { text: "Edwin Hubble", bbox: [80, 340, 92, 660] }
+  ];
+
+  var animToken = 0, cur = 0, playing = false;
+
+  function revealLoop(host, tok) {
+    var items = host.querySelectorAll(".d-anim");
+    return (async function () {
+      for (var i = 0; i < items.length; i++) { if (tok !== animToken) return; reveal(items[i]); await sleep(220); }
+    })();
+  }
+
+  var STEPS = [
+    {
+      title: "输入",
+      note: "<b>坐标 → 文本</b>，locate 的反向：输入一段没有坐标的 Markdown 和一堆带坐标的 OCR units，目标是把 Markdown 文本对齐回 units，再把坐标注入 Markdown。",
+      build: function (host) {
+        var cards = "";
+        A_UNITS.forEach(function (u) {
+          cards += "<div class='unit-card d-anim'><div class='tx'>" + esc(u.text) + "</div>" +
+            "<div class='meta'>bbox " + JSON.stringify(u.bbox) + " · page 0</div></div>";
+        });
+        host.innerHTML =
+          "<div class='ph-cols'>" +
+            "<div class='ph-col'>" +
+              "<div class='ph-coltitle d-anim'><span class='k'>Markdown</span> 全文（无坐标）</div>" +
+              "<pre class='md-src d-anim'>" + esc(AMD) + "</pre>" +
+            "</div>" +
+            "<div class='ph-col'>" +
+              "<div class='ph-coltitle d-anim'><span class='k'>OCR</span> units（有坐标）</div>" + cards +
+            "</div>" +
+          "</div>";
+      }
+    },
+    {
+      title: "分段",
+      note: "<b>Markdown 分段</b>（<code>markdown.rs</code>）：按页面标记/结构把全文切成片段，后续逐片段对齐。本例切成标题与列表项两段。",
+      build: function (host) {
+        host.innerHTML =
+          "<p class='d-anim'>先把 Markdown 切成<strong>片段</strong>（句子/标题/列表项）：</p>" +
+          "<div class='md-frag d-anim'>片段 0（标题）：<span class='mk'># </span>Observations of a Nebula</div>" +
+          "<div class='md-frag d-anim'>片段 1（列表项）：<span class='mk'>*</span>Edwin Hubble<span class='mk'>,</span> 1929</div>";
+      }
+    },
+    {
+      title: "归一化",
+      note: "<b>归一化编码</b>（复用 core）：片段与 unit 都做 <code>strict</code> 归一化。Markdown 语法符号（<code>#</code>、<code>*</code>、<code>,</code>）不是正文，被折叠成空格——这样才能和 unit 的纯文本对齐。",
+      build: function (host) {
+        host.innerHTML =
+          "<p class='d-anim'>两边都做 <code>strict</code> 归一化，语法符号折叠成空格，让片段与 unit 文本可比：</p>" +
+          "<div class='norm-row d-anim'><div class='norm-lbl'>片段 0</div><span class='norm-txt orig'># Observations of a Nebula</span><span class='norm-arrow'>→</span><span class='norm-txt norm'>observations of a nebula</span><span class='norm-tip'># → 空格</span></div>" +
+          "<div class='norm-row d-anim'><div class='norm-lbl'>片段 1</div><span class='norm-txt orig'>*Edwin Hubble*, 1929</span><span class='norm-arrow'>→</span><span class='norm-txt norm'>edwin hubble 1929</span><span class='norm-tip'>* , → 空格</span></div>" +
+          "<div class='norm-row d-anim'><div class='norm-lbl'>unit #0</div><span class='norm-txt orig'>Observations of a Nebula</span><span class='norm-arrow'>→</span><span class='norm-txt norm'>observations of a nebula</span></div>" +
+          "<div class='norm-row d-anim'><div class='norm-lbl'>unit #1</div><span class='norm-txt orig'>Edwin Hubble</span><span class='norm-arrow'>→</span><span class='norm-txt norm'>edwin hubble</span></div>";
+      }
+    },
+    {
+      title: "对齐",
+      note: "<b>迭代式对齐</b>（<code>engine.rs</code>）：对每个片段做 Smith-Waterman 对齐，<strong>高置信度候选先分配</strong>（唯一性阈值），已命中的 unit 移除，剩余片段进入下一轮，直到没有新分配。未命中的文本（如 <code>1929</code>）原样保留。",
+      build: function (host) {
+        host.innerHTML =
+          "<p class='d-anim'>逐片段在 units 里找匹配，命中则锁定该 unit：</p>" +
+          "<div class='match-row d-anim'><div class='mr-lbl'>片段 0</div><div class='mr-txt'><span class='hit'>observations of a nebula</span></div><div class='mr-hit'>→ unit #0 · bbox <span class='bb'>[52,120,68,880]</span></div></div>" +
+          "<div class='match-row d-anim'><div class='mr-lbl'>片段 1</div><div class='mr-txt'><span class='hit'>edwin hubble</span> <span class='no'>1929</span></div><div class='mr-hit'>→ unit #1 · bbox <span class='bb'>[80,340,92,660]</span></div></div>" +
+          "<div class='callout d-anim' style='margin-top:12px'><code>1929</code> 没有对应的 unit，保持原样——annotate 只给命中的文本注入坐标，未命中的原样保留。</div>";
+      }
+    },
+    {
+      title: "注入",
+      note: "<b>坐标注入</b>（<code>annotate.rs</code>）：在每个命中区间的起止插入 <code>&lt;span data-bbox&gt;</code>。输出仍是合法 Markdown，坐标以行内标签携带。",
+      build: function (host) {
+        host.innerHTML =
+          "<p class='d-anim'>对每个命中区间插入 <code>&lt;span data-bbox&gt;</code>，得到带坐标的 Markdown：</p>" +
+          "<pre class='out-md d-anim'># <span class='span-inj'>&lt;span data-bbox=\"52,120,68,880\" data-page=\"0\"&gt;</span>Observations of a Nebula<span class='span-inj'>&lt;/span&gt;</span>\n\n*<span class='span-inj'>&lt;span data-bbox=\"80,340,92,660\" data-page=\"0\"&gt;</span>Edwin Hubble<span class='span-inj'>&lt;/span&gt;</span>*, <span class='no-inj'>1929</span></pre>" +
+          "<div class='callout d-anim' style='margin-top:12px'>输出仍是合法 Markdown：<code>&lt;span&gt;</code> 是行内元素，携带坐标元数据；<code>1929</code> 与语法符号（<code>#</code>、<code>*</code>、<code>,</code>）不被标注。</div>";
+      }
+    }
+  ];
+
+  function buildStepsBar() {
+    var html = "";
+    STEPS.forEach(function (s, i) {
+      var cls = "dstep" + (i === cur ? " active" : "") + (i < cur ? " done" : "");
+      html += "<button class='" + cls + "' data-i='" + i + "'>" + (i + 1) + " " + s.title + "</button>";
+    });
+    stepsBar.innerHTML = html;
+    Array.prototype.forEach.call(stepsBar.querySelectorAll(".dstep"), function (b) {
+      b.addEventListener("click", function () { stopPlay(); goto(parseInt(b.getAttribute("data-i"), 10), true); });
+    });
+  }
+
+  function updateBar() {
+    Array.prototype.forEach.call(stepsBar.querySelectorAll(".dstep"), function (b) {
+      var i = parseInt(b.getAttribute("data-i"), 10);
+      b.className = "dstep" + (i === cur ? " active" : "") + (i < cur ? " done" : "");
+    });
+    btnPlay.textContent = playing ? "■ 停止" : "▶ 播放";
+    btnPrev.disabled = cur === 0;
+    btnNext.disabled = cur === STEPS.length - 1;
+  }
+
+  function stopPlay() { playing = false; animToken++; updateBar(); }
+
+  function goto(step, animate) {
+    animToken++;
+    var tok = animToken;
+    cur = step;
+    stage.innerHTML = "";
+    note.innerHTML = STEPS[step].note;
+    STEPS[step].build(stage);
+    updateBar();
+    if (animate) {
+      return revealLoop(stage, tok);
+    } else {
+      Array.prototype.forEach.call(stage.querySelectorAll(".d-anim"), function (el) { reveal(el); });
+      return Promise.resolve();
+    }
+  }
+
+  async function playAll() {
+    if (playing) { stopPlay(); return; }
+    playing = true;
+    if (cur === STEPS.length - 1) { await goto(0, false); }
+    updateBar();
+    for (var s = cur; s < STEPS.length; s++) {
+      if (!playing) return;
+      await goto(s, true);
+      if (!playing) return;
+      await sleep(900);
+    }
+    playing = false;
+    updateBar();
+  }
+
+  btnPlay.addEventListener("click", playAll);
+  btnPrev.addEventListener("click", function () { stopPlay(); if (cur > 0) goto(cur - 1, false); });
+  btnNext.addEventListener("click", function () { stopPlay(); if (cur < STEPS.length - 1) goto(cur + 1, false); });
+
+  buildStepsBar();
+  goto(0, false);
+})();
+</script>
 
 <h2 id="ffi">7. FFI 导出层（ffi.rs）</h2>
 <p>4 个 C ABI 符号，供 Java（FFM/JNI）调用：</p>
@@ -233,7 +964,7 @@ build_block_matches(start, end)</code></pre>
   <li>归一化相等（exact）：比较 strict 归一化序列，符号会丢失。</li>
 </ul>
 <h3>8.3 歧义判定的通用性</h3>
-<p>"完整相等候选 ≥2 = 歧义"与 location 类型无关，对所有格式通用；跨 unit 命中（陈翔→陈+翔）是精确，不是歧义。</p>
+<p>"完整相等候选 ≥2 = 歧义"与 location 类型无关，对所有格式通用；跨 unit 命中（苹果→苹+果）是精确，不是歧义。</p>
 <h3>8.4 已知缺陷</h3>
 <ul>
   <li>范围覆盖不完整：local-align 会裁掉 context 末尾连续重复值（整行 0 漏最后一个）。</li>
